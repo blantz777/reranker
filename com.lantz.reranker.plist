@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+    "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.lantz.reranker</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/brian/git/reranker/.venv/bin/python3</string>
+        <string>/Users/brian/git/reranker/rerank_server.py</string>
+        <string>--model</string>
+        <string>BAAI/bge-reranker-v2-m3</string>
+        <string>--port</string>
+        <string>8090</string>
+        <string>--device</string>
+        <string>cpu</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+
+    <key>StandardOutPath</key>
+    <string>/tmp/reranker.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/tmp/reranker.log</string>
+</dict>
+</plist>
