@@ -34,7 +34,8 @@ parser.add_argument("--model", default=DEFAULT_MODEL)
 parser.add_argument("--port", type=int, default=8090)
 parser.add_argument("--device", default="cpu", choices=["cpu", "mps"],
                     help="Inference device. Default cpu to preserve GPU memory for Ollama models."
-                         " Use mps only on a machine dedicated to reranking.")
+                         " Use mps where the GPU has memory to spare (~2.5 GB): on the 128GB"
+                         " M1 Ultra it reranks 20 chunks in ~0.3s vs ~1.5s on cpu.")
 args, _ = parser.parse_known_args()
 
 log.info("Loading cross-encoder: %s (device=%s)", args.model, args.device)

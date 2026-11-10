@@ -1,0 +1,903 @@
+{
+ "version": "1.0.0",
+ "project": {
+  "name": "reranker",
+  "languages": [
+   "markdown",
+   "python",
+   "shell",
+   "toml",
+   "txt",
+   "xml"
+  ],
+  "frameworks": [
+   "FastAPI",
+   "Uvicorn",
+   "Pydantic",
+   "pytest"
+  ],
+  "description": "Python FastAPI cross-encoder reranker server (BAAI/bge-reranker-v2-m3 via sentence-transformers) exposing a TEI-compatible POST /rerank endpoint for the Ai-router RAG pipeline, with pytest unit tests and a functional test script.",
+  "analyzedAt": "2026-11-09T21:05:20.573766Z",
+  "gitCommitHash": "b36c013b6a19e3cc5d266a89e62185d3fa9d5246"
+ },
+ "nodes": [
+  {
+   "id": "document:README.md",
+   "type": "document",
+   "name": "README.md",
+   "filePath": "README.md",
+   "summary": "Project guide for the cross-encoder reranker server covering the TEI-compatible /rerank request/response format, setup on defiant, unit and functional testing, curl smoke tests, launchd service installation and management, and a file reference.",
+   "tags": [
+    "documentation",
+    "entry-point",
+    "setup",
+    "deployment"
+   ],
+   "complexity": "moderate"
+  },
+  {
+   "id": "config:com.lantz.reranker.plist",
+   "type": "config",
+   "name": "com.lantz.reranker.plist",
+   "filePath": "com.lantz.reranker.plist",
+   "summary": "macOS launchd agent definition that runs rerank_server.py from the project .venv with BAAI/bge-reranker-v2-m3 on port 8090 using the MPS device, kept alive with logs to /tmp/reranker.log.",
+   "tags": [
+    "configuration",
+    "launchd",
+    "deployment",
+    "service-management"
+   ],
+   "complexity": "simple",
+   "languageNotes": "Apple property-list XML; KeepAlive plus ThrottleInterval gives automatic restart with a 30s backoff."
+  },
+  {
+   "id": "config:pyproject.toml",
+   "type": "config",
+   "name": "pyproject.toml",
+   "filePath": "pyproject.toml",
+   "summary": "Test-only configuration setting pytest testpaths to tests/ and enforcing a 95% line+branch coverage gate on rerank_server via pytest-cov.",
+   "tags": [
+    "configuration",
+    "test",
+    "coverage",
+    "build-system"
+   ],
+   "complexity": "simple"
+  },
+  {
+   "id": "document:requirements-dev.txt",
+   "type": "document",
+   "name": "requirements-dev.txt",
+   "filePath": "requirements-dev.txt",
+   "summary": "Development dependency list that includes the runtime requirements plus pytest, pytest-cov, and httpx for the unit test suite.",
+   "tags": [
+    "dependencies",
+    "test",
+    "configuration"
+   ],
+   "complexity": "simple"
+  },
+  {
+   "id": "document:requirements.txt",
+   "type": "document",
+   "name": "requirements.txt",
+   "filePath": "requirements.txt",
+   "summary": "Runtime dependency list for the reranker server: sentence-transformers, torch, fastapi, uvicorn, and pydantic.",
+   "tags": [
+    "dependencies",
+    "configuration",
+    "runtime"
+   ],
+   "complexity": "simple"
+  },
+  {
+   "id": "file:restart.sh",
+   "type": "file",
+   "name": "restart.sh",
+   "filePath": "restart.sh",
+   "summary": "Restarts the com.lantz.reranker launchd agent by delegating to the shared cluster-build restart-service.sh helper and waiting for the /health endpoint on port 8090.",
+   "tags": [
+    "script",
+    "operations",
+    "service-management",
+    "deployment"
+   ],
+   "complexity": "simple"
+  },
+  {
+   "id": "file:rerank_server.py",
+   "type": "file",
+   "name": "rerank_server.py",
+   "filePath": "rerank_server.py",
+   "summary": "FastAPI server that loads a sentence-transformers CrossEncoder (default BAAI/bge-reranker-v2-m3) at import time and exposes TEI-compatible POST /rerank and GET /health endpoints for the Ai-router RAG pipeline.",
+   "tags": [
+    "entry-point",
+    "api-handler",
+    "reranker",
+    "fastapi",
+    "ml-inference",
+    "tested"
+   ],
+   "complexity": "moderate",
+   "languageNotes": "Model loading, argparse (parse_known_args) and MPS warmup run at module import, so importing the module has side effects; tests exploit this by injecting a fake sentence_transformers module before import."
+  },
+  {
+   "id": "class:rerank_server.py:RerankRequest",
+   "type": "class",
+   "name": "RerankRequest",
+   "filePath": "rerank_server.py",
+   "summary": "Pydantic request model for /rerank carrying the query, list of texts, and optional truncate flag (TEI contract).",
+   "tags": [
+    "data-model",
+    "validation",
+    "pydantic"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    55,
+    58
+   ]
+  },
+  {
+   "id": "function:rerank_server.py:health",
+   "type": "function",
+   "name": "health",
+   "filePath": "rerank_server.py",
+   "summary": "GET /health handler returning status ok and the loaded model name.",
+   "tags": [
+    "api-handler",
+    "health-check",
+    "fastapi"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    62,
+    63
+   ]
+  },
+  {
+   "id": "function:rerank_server.py:rerank",
+   "type": "function",
+   "name": "rerank",
+   "filePath": "rerank_server.py",
+   "summary": "POST /rerank handler that scores (query, text) pairs with the cross-encoder and returns index/score pairs sorted by descending score; returns [] for empty input and HTTP 500 on scoring errors.",
+   "tags": [
+    "api-handler",
+    "reranker",
+    "sorting",
+    "error-handling"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    67,
+    86
+   ]
+  },
+  {
+   "id": "file:test_rerank.py",
+   "type": "file",
+   "name": "test_rerank.py",
+   "filePath": "test_rerank.py",
+   "summary": "Standalone functional test script that hits a running reranker server on localhost:8090 over HTTP, checking /health, descending score order, relevance ranking, index mapping, empty input, and printing latency.",
+   "tags": [
+    "test",
+    "functional-test",
+    "http-client",
+    "script"
+   ],
+   "complexity": "moderate"
+  },
+  {
+   "id": "function:test_rerank.py:post",
+   "type": "function",
+   "name": "post",
+   "filePath": "test_rerank.py",
+   "summary": "Sends a JSON POST request to the reranker server via urllib and returns the decoded JSON response.",
+   "tags": [
+    "utility",
+    "http-client"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    24,
+    33
+   ]
+  },
+  {
+   "id": "function:test_rerank.py:get",
+   "type": "function",
+   "name": "get",
+   "filePath": "test_rerank.py",
+   "summary": "Performs a GET request against the reranker server and returns parsed JSON.",
+   "tags": [
+    "utility",
+    "http-client"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    36,
+    38
+   ]
+  },
+  {
+   "id": "function:test_rerank.py:check",
+   "type": "function",
+   "name": "check",
+   "filePath": "test_rerank.py",
+   "summary": "Records and prints a pass/fail result for a labeled assertion with optional detail.",
+   "tags": [
+    "test",
+    "assertion",
+    "utility"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    41,
+    44
+   ]
+  },
+  {
+   "id": "function:test_rerank.py:main",
+   "type": "function",
+   "name": "main",
+   "filePath": "test_rerank.py",
+   "summary": "Runs the full functional test sequence against the live server and exits non-zero on any failure.",
+   "tags": [
+    "entry-point",
+    "test",
+    "functional-test"
+   ],
+   "complexity": "moderate",
+   "lineRange": [
+    47,
+    112
+   ]
+  },
+  {
+   "id": "file:tests/test_rerank_server.py",
+   "type": "file",
+   "name": "tests/test_rerank_server.py",
+   "filePath": "tests/test_rerank_server.py",
+   "summary": "Pytest unit tests for rerank_server that inject a fake sentence_transformers module, import the server dynamically, and exercise /health and /rerank via FastAPI TestClient without loading a real model.",
+   "tags": [
+    "test",
+    "pytest",
+    "mocking",
+    "api-handler"
+   ],
+   "complexity": "moderate",
+   "languageNotes": "Uses sys.modules injection plus importlib.import_module to stub a heavy dependency that is loaded at module import time."
+  },
+  {
+   "id": "class:tests/test_rerank_server.py:FakeCrossEncoder",
+   "type": "class",
+   "name": "FakeCrossEncoder",
+   "filePath": "tests/test_rerank_server.py",
+   "summary": "Test double for CrossEncoder that scores pairs by counting query words in the text and can be toggled to raise errors.",
+   "tags": [
+    "test",
+    "mocking",
+    "fake"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    16,
+    31
+   ]
+  },
+  {
+   "id": "class:tests/test_rerank_server.py:FakeScores",
+   "type": "class",
+   "name": "FakeScores",
+   "filePath": "tests/test_rerank_server.py",
+   "summary": "List subclass providing a tolist() method to mimic the numpy array returned by CrossEncoder.predict.",
+   "tags": [
+    "test",
+    "mocking",
+    "fake"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    11,
+    13
+   ]
+  },
+  {
+   "id": "function:tests/test_rerank_server.py:server",
+   "type": "function",
+   "name": "server",
+   "filePath": "tests/test_rerank_server.py",
+   "summary": "Module-scoped fixture that swaps in the fake sentence_transformers module, sets argv, and imports rerank_server freshly.",
+   "tags": [
+    "test",
+    "fixture",
+    "mocking"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    35,
+    49
+   ]
+  },
+  {
+   "id": "function:tests/test_rerank_server.py:test_model_is_loaded_with_the_requested_name_and_device",
+   "type": "function",
+   "name": "test_model_is_loaded_with_the_requested_name_and_device",
+   "filePath": "tests/test_rerank_server.py",
+   "summary": "Verifies the cross-encoder is constructed with the CLI-provided model name and device.",
+   "tags": [
+    "test",
+    "pytest",
+    "api-handler"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    58,
+    60
+   ]
+  },
+  {
+   "id": "function:tests/test_rerank_server.py:test_health_reports_the_model",
+   "type": "function",
+   "name": "test_health_reports_the_model",
+   "filePath": "tests/test_rerank_server.py",
+   "summary": "Verifies /health returns status ok and the model name.",
+   "tags": [
+    "test",
+    "pytest",
+    "api-handler"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    63,
+    64
+   ]
+  },
+  {
+   "id": "function:tests/test_rerank_server.py:test_rerank_sorts_by_score_and_keeps_original_indexes",
+   "type": "function",
+   "name": "test_rerank_sorts_by_score_and_keeps_original_indexes",
+   "filePath": "tests/test_rerank_server.py",
+   "summary": "Verifies /rerank sorts results by descending score while preserving original indexes.",
+   "tags": [
+    "test",
+    "pytest",
+    "api-handler"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    67,
+    72
+   ]
+  },
+  {
+   "id": "function:tests/test_rerank_server.py:test_empty_texts_return_an_empty_list",
+   "type": "function",
+   "name": "test_empty_texts_return_an_empty_list",
+   "filePath": "tests/test_rerank_server.py",
+   "summary": "Verifies an empty texts list yields an empty response.",
+   "tags": [
+    "test",
+    "pytest",
+    "api-handler"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    75,
+    76
+   ]
+  },
+  {
+   "id": "function:tests/test_rerank_server.py:test_scoring_error_returns_500_with_the_message",
+   "type": "function",
+   "name": "test_scoring_error_returns_500_with_the_message",
+   "filePath": "tests/test_rerank_server.py",
+   "summary": "Verifies scoring exceptions map to HTTP 500 with the error message.",
+   "tags": [
+    "test",
+    "pytest",
+    "api-handler"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    79,
+    83
+   ]
+  },
+  {
+   "id": "function:tests/test_rerank_server.py:test_invalid_request_is_rejected",
+   "type": "function",
+   "name": "test_invalid_request_is_rejected",
+   "filePath": "tests/test_rerank_server.py",
+   "summary": "Verifies a request missing the query field is rejected with 422.",
+   "tags": [
+    "test",
+    "pytest",
+    "api-handler"
+   ],
+   "complexity": "simple",
+   "lineRange": [
+    86,
+    87
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "source": "document:README.md",
+   "target": "file:rerank_server.py",
+   "type": "documents",
+   "direction": "forward",
+   "weight": 0.5
+  },
+  {
+   "source": "document:README.md",
+   "target": "file:test_rerank.py",
+   "type": "documents",
+   "direction": "forward",
+   "weight": 0.5
+  },
+  {
+   "source": "document:README.md",
+   "target": "file:tests/test_rerank_server.py",
+   "type": "documents",
+   "direction": "forward",
+   "weight": 0.5
+  },
+  {
+   "source": "document:README.md",
+   "target": "config:com.lantz.reranker.plist",
+   "type": "documents",
+   "direction": "forward",
+   "weight": 0.5
+  },
+  {
+   "source": "document:README.md",
+   "target": "file:restart.sh",
+   "type": "documents",
+   "direction": "forward",
+   "weight": 0.5
+  },
+  {
+   "source": "config:com.lantz.reranker.plist",
+   "target": "file:rerank_server.py",
+   "type": "configures",
+   "direction": "forward",
+   "weight": 0.6
+  },
+  {
+   "source": "config:pyproject.toml",
+   "target": "file:tests/test_rerank_server.py",
+   "type": "configures",
+   "direction": "forward",
+   "weight": 0.6
+  },
+  {
+   "source": "config:pyproject.toml",
+   "target": "file:rerank_server.py",
+   "type": "configures",
+   "direction": "forward",
+   "weight": 0.6
+  },
+  {
+   "source": "document:requirements-dev.txt",
+   "target": "document:requirements.txt",
+   "type": "depends_on",
+   "direction": "forward",
+   "weight": 0.6
+  },
+  {
+   "source": "document:requirements-dev.txt",
+   "target": "file:tests/test_rerank_server.py",
+   "type": "related",
+   "direction": "forward",
+   "weight": 0.5
+  },
+  {
+   "source": "document:requirements.txt",
+   "target": "file:rerank_server.py",
+   "type": "related",
+   "direction": "forward",
+   "weight": 0.5
+  },
+  {
+   "source": "file:restart.sh",
+   "target": "config:com.lantz.reranker.plist",
+   "type": "depends_on",
+   "direction": "forward",
+   "weight": 0.6
+  },
+  {
+   "source": "file:rerank_server.py",
+   "target": "class:rerank_server.py:RerankRequest",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:rerank_server.py",
+   "target": "class:rerank_server.py:RerankRequest",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:rerank_server.py",
+   "target": "function:rerank_server.py:health",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:rerank_server.py",
+   "target": "function:rerank_server.py:health",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:rerank_server.py",
+   "target": "function:rerank_server.py:rerank",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:rerank_server.py",
+   "target": "function:rerank_server.py:rerank",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:test_rerank.py",
+   "target": "function:test_rerank.py:post",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:test_rerank.py",
+   "target": "function:test_rerank.py:post",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:test_rerank.py",
+   "target": "function:test_rerank.py:get",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:test_rerank.py",
+   "target": "function:test_rerank.py:get",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:test_rerank.py",
+   "target": "function:test_rerank.py:check",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:test_rerank.py",
+   "target": "function:test_rerank.py:check",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:test_rerank.py",
+   "target": "function:test_rerank.py:main",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:test_rerank.py",
+   "target": "function:test_rerank.py:main",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "class:tests/test_rerank_server.py:FakeCrossEncoder",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "class:tests/test_rerank_server.py:FakeCrossEncoder",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "class:tests/test_rerank_server.py:FakeScores",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "class:tests/test_rerank_server.py:FakeScores",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:server",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:server",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:test_model_is_loaded_with_the_requested_name_and_device",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:test_model_is_loaded_with_the_requested_name_and_device",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:test_health_reports_the_model",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:test_health_reports_the_model",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:test_rerank_sorts_by_score_and_keeps_original_indexes",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:test_rerank_sorts_by_score_and_keeps_original_indexes",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:test_empty_texts_return_an_empty_list",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:test_empty_texts_return_an_empty_list",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:test_scoring_error_returns_500_with_the_message",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:test_scoring_error_returns_500_with_the_message",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:test_invalid_request_is_rejected",
+   "type": "contains",
+   "direction": "forward",
+   "weight": 1.0
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "function:tests/test_rerank_server.py:test_invalid_request_is_rejected",
+   "type": "exports",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "function:test_rerank.py:main",
+   "target": "function:test_rerank.py:post",
+   "type": "calls",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "function:test_rerank.py:main",
+   "target": "function:test_rerank.py:get",
+   "type": "calls",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "function:test_rerank.py:main",
+   "target": "function:test_rerank.py:check",
+   "type": "calls",
+   "direction": "forward",
+   "weight": 0.8
+  },
+  {
+   "source": "function:rerank_server.py:rerank",
+   "target": "class:rerank_server.py:RerankRequest",
+   "type": "depends_on",
+   "direction": "forward",
+   "weight": 0.6
+  },
+  {
+   "source": "file:rerank_server.py",
+   "target": "file:tests/test_rerank_server.py",
+   "type": "tested_by",
+   "direction": "forward",
+   "weight": 0.5
+  },
+  {
+   "source": "file:tests/test_rerank_server.py",
+   "target": "file:rerank_server.py",
+   "type": "depends_on",
+   "direction": "forward",
+   "weight": 0.6
+  },
+  {
+   "source": "file:rerank_server.py",
+   "target": "file:test_rerank.py",
+   "type": "tested_by",
+   "direction": "forward",
+   "weight": 0.5
+  },
+  {
+   "source": "file:test_rerank.py",
+   "target": "file:rerank_server.py",
+   "type": "depends_on",
+   "direction": "forward",
+   "weight": 0.6
+  },
+  {
+   "source": "function:tests/test_rerank_server.py:test_rerank_sorts_by_score_and_keeps_original_indexes",
+   "target": "function:rerank_server.py:rerank",
+   "type": "depends_on",
+   "direction": "forward",
+   "weight": 0.6,
+   "description": "Test function exercises this endpoint handler via FastAPI TestClient (restored from function-level tested_by edge dropped by merge linker)"
+  },
+  {
+   "source": "function:tests/test_rerank_server.py:test_health_reports_the_model",
+   "target": "function:rerank_server.py:health",
+   "type": "depends_on",
+   "direction": "forward",
+   "weight": 0.6,
+   "description": "Test function exercises this endpoint handler via FastAPI TestClient (restored from function-level tested_by edge dropped by merge linker)"
+  }
+ ],
+ "layers": [
+  {
+   "id": "layer:api",
+   "name": "Reranker API",
+   "description": "FastAPI server that loads the BAAI/bge-reranker-v2-m3 CrossEncoder and serves the TEI-compatible POST /rerank and GET /health endpoints for the Ai-router RAG pipeline.",
+   "nodeIds": [
+    "file:rerank_server.py"
+   ]
+  },
+  {
+   "id": "layer:test",
+   "name": "Tests",
+   "description": "Pytest unit tests that mock sentence_transformers and drive the server via TestClient, plus a standalone functional script that exercises a live server on port 8090.",
+   "nodeIds": [
+    "file:tests/test_rerank_server.py",
+    "file:test_rerank.py"
+   ]
+  },
+  {
+   "id": "layer:infrastructure",
+   "name": "Deployment and Operations",
+   "description": "macOS launchd agent definition running the server on MPS at port 8090 and the restart script that cycles the agent and waits for /health.",
+   "nodeIds": [
+    "config:com.lantz.reranker.plist",
+    "file:restart.sh"
+   ]
+  },
+  {
+   "id": "layer:config",
+   "name": "Project Config and Docs",
+   "description": "README guide, runtime and dev dependency lists, and pyproject pytest settings enforcing the 95% coverage gate on rerank_server.",
+   "nodeIds": [
+    "document:README.md",
+    "config:pyproject.toml",
+    "document:requirements.txt",
+    "document:requirements-dev.txt"
+   ]
+  }
+ ],
+ "tour": [
+  {
+   "order": 1,
+   "title": "Project Overview",
+   "description": "Start with the README to learn why this project exists: it is a cross-encoder reranker for the Ai-router RAG pipeline, serving BAAI/bge-reranker-v2-m3 behind a POST /rerank endpoint that speaks the same JSON contract as TEI (Text Embeddings Inference). Because the contract matches TEI, Ai-router's existing TeiScoringModel can use it with no Java changes. The README also shows the request/response shape, latency on the M1 Ultra GPU versus older hosts, and how setup, testing, and the launchd service fit together.",
+   "nodeIds": [
+    "document:README.md"
+   ]
+  },
+  {
+   "order": 2,
+   "title": "The Reranker Server",
+   "description": "rerank_server.py is the entry point and the heart of the project. At import time it loads a sentence-transformers CrossEncoder (defaulting to bge-reranker-v2-m3 on the device given by --device), then exposes GET /health and POST /rerank via FastAPI. The rerank handler validates input with the RerankRequest model, scores every (query, text) pair, and returns results sorted by descending score while keeping each item's original index, which is exactly the TEI response format described in Step 1.",
+   "nodeIds": [
+    "file:rerank_server.py"
+   ],
+   "languageLesson": "FastAPI uses Pydantic models such as RerankRequest as type-annotated request bodies: FastAPI parses the JSON, validates field types, and automatically returns a 422 error for malformed input, so the handler only ever sees well-formed data."
+  },
+  {
+   "order": 3,
+   "title": "Dependencies",
+   "description": "requirements.txt lists the runtime stack the server from Step 2 needs: sentence-transformers and torch for the model, plus fastapi, uvicorn, and pydantic for the HTTP layer. requirements-dev.txt includes those runtime requirements and adds pytest, pytest-cov, and httpx so the unit tests can run. Keeping them split means the production venv on defiant stays lean while developers get the test tooling.",
+   "nodeIds": [
+    "document:requirements.txt",
+    "document:requirements-dev.txt"
+   ],
+   "languageLesson": "A pip requirements file can include another one with a '-r requirements.txt' line, which is how a dev requirements file layers test tools on top of the runtime dependencies without repeating them."
+  },
+  {
+   "order": 4,
+   "title": "Unit Tests and Coverage Gate",
+   "description": "tests/test_rerank_server.py tests the server without loading the 2.3 GB model: it injects a fake sentence_transformers module (FakeCrossEncoder, FakeScores) before importing rerank_server dynamically, then drives /health and /rerank through FastAPI's TestClient. The tests cover score ordering with preserved indexes, empty input, invalid requests, and a scoring error returning 500. pyproject.toml points pytest at tests/ and enforces a 95% line plus branch coverage gate on rerank_server, so changes to the Step 2 server cannot quietly drop test coverage.",
+   "nodeIds": [
+    "file:tests/test_rerank_server.py",
+    "config:pyproject.toml"
+   ],
+   "languageLesson": "Python resolves imports through sys.modules, so placing a stub object in sys.modules['sentence_transformers'] before importing the code under test swaps out a heavy dependency entirely. This is a common way to unit-test modules that do expensive work at import time."
+  },
+  {
+   "order": 5,
+   "title": "Functional Test Script",
+   "description": "Where the unit tests in Step 4 use a fake model, test_rerank.py checks the real thing: it sends HTTP requests to a running server on localhost:8090. Its main function uses small get/post/check helpers to confirm /health, that scores come back in descending order, that the relevant chunk ranks highest, that indexes cover every input position, and that empty input works, and it prints the measured latency. Run it on defiant after a deploy as an end-to-end smoke test.",
+   "nodeIds": [
+    "file:test_rerank.py"
+   ]
+  },
+  {
+   "order": 6,
+   "title": "launchd Service and Restart",
+   "description": "In production the server from Step 2 runs as a macOS launchd agent. com.lantz.reranker.plist starts rerank_server.py from the project .venv with bge-reranker-v2-m3 on port 8090 using the MPS (Apple GPU) device, keeps it alive, and logs to /tmp/reranker.log. restart.sh cycles that agent by calling the shared cluster-build restart-service.sh helper, then waits until /health responds, the same endpoint the tests in Steps 4 and 5 check.",
+   "nodeIds": [
+    "config:com.lantz.reranker.plist",
+    "file:restart.sh"
+   ],
+   "languageLesson": "A launchd plist is an XML property list: ProgramArguments gives the command line as an array, KeepAlive tells launchd to restart the process if it exits, and StandardOutPath/StandardErrorPath redirect its logs. Agents in ~/Library/LaunchAgents run as the logged-in user."
+  }
+ ]
+}

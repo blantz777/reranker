@@ -1,1 +1,11 @@
 .idea
+.venv/
+__pycache__/
+.coverage
+.pytest_cache/
+
+# Understand-Anything scratch (the graph itself, .ua/*.json and .understandignore, is committed)
+.ua/intermediate/
+.ua/diff-overlay.json
+.ua/tmp/
+.ua/.trash-*/

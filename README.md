@@ -1,11 +1,23 @@
 # Reranker
 
-Cross-encoder reranker server for the Ai-router RAG pipeline. Replaces the TEI (Text Embeddings
-Inference) Docker container running on CPU with a sentence-transformers server that uses the M2 Max
-GPU via PyTorch MPS (Metal), reducing rerank latency from ~200–250ms to ~20–30ms.
+Cross-encoder reranker server for the Ai-router RAG pipeline: `BAAI/bge-reranker-v2-m3` via
+sentence-transformers (PyTorch), exposing `POST /rerank` with the same JSON contract as TEI (Text
+Embeddings Inference), so `TeiScoringModel` in Ai-router works without any Java changes. The router finds it through
+`cluster.reranker.url` in `~/git/ai/cluster-build/config/cluster.properties` (Ai-router's
+`reranker.properties` maps it to `cluster.reranker.base-url`).
 
-Exposes `POST /rerank` with the same JSON contract as TEI so that `TeiScoringModel` in Ai-router
-works without any Java changes. Just point `cluster.reranker.base-url` at this server.
+Runs on the 128GB M1 Ultra (`defiant.blantz.net`, the router host) on its GPU (`--device mps`).
+
+| Where | Device | 20 wiki-length chunks |
+|---|---|---|
+| M1 Ultra 128GB (current host) | GPU (MPS) | ~0.3 s; 0.4–0.65 s while a model generates on the same GPU |
+| M1 Ultra 128GB | CPU | ~1.5 s |
+| M2 Max 32GB (previous host, until 2026-10-30) | CPU | ~2.4 s |
+| Intel Mini (TEI Docker, before that) | CPU | ~90 s |
+
+On the M2 Max it had to run on CPU: the critics' model fills most of that 32GB machine's GPU
+memory. The M1 Ultra has room for the reranker's ~2.5 GB next to its Ollama models. While it
+reranks (~0.3 s per RAG question) a model generating on the same GPU runs at roughly half speed.
 
 ## Request / response format
 
@@ -19,58 +31,53 @@ works without any Java changes. Just point `cluster.reranker.base-url` at this s
 
 ---
 
-## Setup (run on the M2 Max at 10.0.1.247)
+## Setup (on defiant)
 
-### 1. Copy the project
+### 1. Install Python dependencies
 
-From your Mac:
-
-```bash
-scp -r ~/git/reranker brian@10.0.1.247:~/git/
-```
-
-### 2. Install Python dependencies
+Use Homebrew's Python 3.12 (PyTorch has wheels for it; the system Python 3.9 is too old for
+current sentence-transformers):
 
 ```bash
-ssh brian@10.0.1.247
-cd ~/git/reranker
-
-python3 -m venv .venv
-source .venv/bin/activate
-
-pip install --upgrade pip
-pip install -r requirements.txt
+cd ~/git/ai/reranker
+/opt/homebrew/bin/python3.12 -m venv .venv
+.venv/bin/pip install --upgrade pip
+.venv/bin/pip install -r requirements.txt
 ```
 
-`mlx-embedding-models` pulls in `mlx` automatically. The `bge-reranker-v2-m3` model weights
-(~1.5 GB) download from Hugging Face on first run.
+The model weights (~2.3 GB) download from Hugging Face into `~/.cache/huggingface` on first run.
 
-### 3. Start the server manually
+### 2. Start the server manually (optional check)
 
 ```bash
-source .venv/bin/activate
-python rerank_server.py --model BAAI/bge-reranker-v2-m3 --port 8090
+.venv/bin/python rerank_server.py --model BAAI/bge-reranker-v2-m3 --port 8090 --device mps
 ```
 
-First run downloads the model. You should see:
-
-```
-Loading cross-encoder: BAAI/bge-reranker-v2-m3
-Model ready in 4.2s
-INFO:     Uvicorn running on http://0.0.0.0:8090
-```
+You should see `Model ready in …s` and `Uvicorn running on http://0.0.0.0:8090`. Stop it (Ctrl-C)
+before installing the launchd service, which uses the same port.
 
 ---
 
 ## Testing
 
-### Functional test suite
-
-Run from the M2 Max while the server is up:
+### Unit tests (no server needed)
 
 ```bash
-cd ~/git/reranker && source .venv/bin/activate
-python test_rerank.py
+cd ~/git/ai/reranker
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q       # tests/, 95% line + branch coverage gate (pyproject.toml)
+```
+
+`~/git/ai/cluster-build/check-all.sh` runs the same suite (`./check-all.sh reranker` for this repo
+alone).
+
+### Functional test suite
+
+Run on defiant while the server is up:
+
+```bash
+cd ~/git/ai/reranker
+.venv/bin/python test_rerank.py
 ```
 
 Expected output:
@@ -104,8 +111,11 @@ ALL TESTS PASSED
 
 ### Quick curl smoke test (from anywhere on the LAN)
 
+Use `/usr/bin/curl` on defiant: MacPorts' `curl` is blocked from LAN addresses by macOS Local
+Network privacy.
+
 ```bash
-curl -s -X POST http://10.0.1.247:8090/rerank \
+/usr/bin/curl -s -X POST http://defiant.blantz.net:8090/rerank \
   -H "Content-Type: application/json" \
   -d '{"query":"capital of France","texts":["Paris is the capital","London is the capital"],"truncate":true}' \
   | python3 -m json.tool
@@ -114,57 +124,44 @@ curl -s -X POST http://10.0.1.247:8090/rerank \
 ### Health check
 
 ```bash
-curl http://10.0.1.247:8090/health
+/usr/bin/curl http://defiant.blantz.net:8090/health
 # {"status":"ok","model":"BAAI/bge-reranker-v2-m3"}
 ```
 
 ---
 
-
 ## Install as a launchd service
 
-Once testing passes, install as a persistent service that starts at login.
+`com.lantz.reranker.plist` runs `.venv/bin/python3 rerank_server.py … --device mps` on port 8090
+and restarts it if it exits.
 
-**1. Update the plist to use the venv Python:**
-
-```bash
-sed -i '' 's|/usr/bin/env.*|/Users/brian/git/reranker/.venv/bin/python3|' \
-  ~/git/reranker/com.lantz.reranker.plist
-```
-
-Verify the edit looks correct — the `ProgramArguments` array should start with the venv path:
+**1. Install and load:**
 
 ```bash
-head -20 ~/git/reranker/com.lantz.reranker.plist
-```
-
-**2. Install and load:**
-
-```bash
-cp ~/git/reranker/com.lantz.reranker.plist ~/Library/LaunchAgents/
+cp ~/git/ai/reranker/com.lantz.reranker.plist ~/Library/LaunchAgents/
 launchctl load ~/Library/LaunchAgents/com.lantz.reranker.plist
 ```
 
-**3. Confirm it's running:**
+**2. Confirm it's running:**
 
 ```bash
-curl http://localhost:8090/health
+/usr/bin/curl http://localhost:8090/health
 tail -f /tmp/reranker.log
 ```
 
-**4. Stop the TEI Docker container:**
-
-No router restart is needed — `cluster.reranker.base-url` in `reranker.properties` already
-points at `10.0.1.247:8090`. Once the new server is healthy, stop TEI wherever it's running:
-
-```bash
-docker ps                          # find the container name
-docker stop <tei-container-name>
-```
+**3. Point the router at it:** set `cluster.reranker.url` in `cluster.properties` (currently
+`http://defiant.blantz.net:8090`) and restart the router.
 
 ### Managing the launchd service
 
+`restart.sh` restarts the login agent through `cluster-build/ops/restart-service.sh` and waits for
+`/health`. There is no deploy script: the service runs from this checkout, so edit in place and
+restart.
+
 ```bash
+# Restart and wait for /health
+~/git/ai/reranker/restart.sh
+
 # Stop
 launchctl unload ~/Library/LaunchAgents/com.lantz.reranker.plist
 
@@ -184,8 +181,12 @@ launchctl list | grep reranker
 
 | File | Purpose |
 |---|---|
-| `rerank_server.py` | FastAPI server — MLX cross-encoder, TEI-compatible `/rerank` endpoint |
+| `rerank_server.py` | FastAPI server — PyTorch cross-encoder, TEI-compatible `/rerank` endpoint |
 | `requirements.txt` | Python dependencies |
+| `requirements-dev.txt` | Test dependencies (pytest, coverage) |
+| `pyproject.toml` | pytest configuration and the 95% coverage gate |
+| `tests/` | Unit tests for `rerank_server.py` |
 | `test_rerank.py` | Functional test suite — run against a live server |
-| `com.lantz.reranker.plist` | launchd service definition |
+| `restart.sh` | Restart the launchd agent and wait for `/health` |
+| `com.lantz.reranker.plist` | launchd service definition (defiant, `--device mps`) |
 | `README.md` | This file |

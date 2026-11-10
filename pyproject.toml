@@ -1,0 +1,9 @@
+# Test configuration only (the server itself is run directly: python rerank_server.py).
+# Unit tests: .venv/bin/python -m pytest      (95% line + branch coverage gate, like the Java repos)
+# test_rerank.py is a separate functional check against a running server, not part of pytest.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=rerank_server --cov-branch --cov-report=term-missing --cov-fail-under=95"
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if __name__ == .__main__.:"]

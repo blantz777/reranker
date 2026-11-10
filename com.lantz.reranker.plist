@@ -8,14 +8,14 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/brian/git/reranker/.venv/bin/python3</string>
-        <string>/Users/brian/git/reranker/rerank_server.py</string>
+        <string>/Users/brian/git/ai/reranker/.venv/bin/python3</string>
+        <string>/Users/brian/git/ai/reranker/rerank_server.py</string>
         <string>--model</string>
         <string>BAAI/bge-reranker-v2-m3</string>
         <string>--port</string>
         <string>8090</string>
         <string>--device</string>
-        <string>cpu</string>
+        <string>mps</string>
     </array>
 
     <key>RunAtLoad</key>

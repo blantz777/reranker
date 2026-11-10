@@ -1,0 +1,362 @@
+{
+  "version": "1.0.0",
+  "gitCommitHash": "b36c013b6a19e3cc5d266a89e62185d3fa9d5246",
+  "generatedAt": "2026-11-09T21:05:20.839Z",
+  "files": {
+    "README.md": {
+      "filePath": "README.md",
+      "contentHash": "f6abe22b3be18983ff968377b018734651e2fcb97108c3b31b323a0f1f7b9b44",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 193,
+      "hasStructuralAnalysis": true
+    },
+    "com.lantz.reranker.plist": {
+      "filePath": "com.lantz.reranker.plist",
+      "contentHash": "b3fe963a1142488afc01ccff9d4413898ca0b5b3407f08e19bdd0b6ded426bd3",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 37,
+      "hasStructuralAnalysis": false
+    },
+    "pyproject.toml": {
+      "filePath": "pyproject.toml",
+      "contentHash": "42d34beafb744884bd770b666c6c00b6a88a02214e40bb2eebed9e8a073a40a1",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 10,
+      "hasStructuralAnalysis": true
+    },
+    "requirements-dev.txt": {
+      "filePath": "requirements-dev.txt",
+      "contentHash": "d283876271c3a781d5d2c02d2868125a85feeb6f80e85a682ebe03873f2922ce",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 6,
+      "hasStructuralAnalysis": false
+    },
+    "requirements.txt": {
+      "filePath": "requirements.txt",
+      "contentHash": "65d1bd9185462150e5fe409f4f1e81533bfd4bef0276819894c2d534d94c3a63",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 6,
+      "hasStructuralAnalysis": false
+    },
+    "rerank_server.py": {
+      "filePath": "rerank_server.py",
+      "contentHash": "4db75ec21972259cab2fdc56e2f3ea84e415aca790e3fae030f216eaa2ce9dbc",
+      "functions": [
+        {
+          "name": "health",
+          "params": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "rerank",
+          "params": [
+            "req"
+          ],
+          "exported": true,
+          "lineCount": 20
+        }
+      ],
+      "classes": [
+        {
+          "name": "RerankRequest",
+          "methods": [],
+          "properties": [
+            "query",
+            "texts",
+            "truncate"
+          ],
+          "exported": true,
+          "lineCount": 4
+        }
+      ],
+      "imports": [
+        {
+          "source": "argparse",
+          "specifiers": [
+            "argparse"
+          ]
+        },
+        {
+          "source": "logging",
+          "specifiers": [
+            "logging"
+          ]
+        },
+        {
+          "source": "time",
+          "specifiers": [
+            "time"
+          ]
+        },
+        {
+          "source": "typing",
+          "specifiers": [
+            "Optional"
+          ]
+        },
+        {
+          "source": "fastapi",
+          "specifiers": [
+            "FastAPI",
+            "HTTPException"
+          ]
+        },
+        {
+          "source": "pydantic",
+          "specifiers": [
+            "BaseModel"
+          ]
+        },
+        {
+          "source": "sentence_transformers",
+          "specifiers": [
+            "CrossEncoder"
+          ]
+        }
+      ],
+      "exports": [
+        "RerankRequest",
+        "health",
+        "rerank"
+      ],
+      "totalLines": 92,
+      "hasStructuralAnalysis": true
+    },
+    "restart.sh": {
+      "filePath": "restart.sh",
+      "contentHash": "155ed4b5a352371b963e1c0ed626d2f8652819f8fafaed5647c5808f9e0d1a3f",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 5,
+      "hasStructuralAnalysis": true
+    },
+    "test_rerank.py": {
+      "filePath": "test_rerank.py",
+      "contentHash": "b32326b9fe6503ce22e1b9dc40c0996d2fd91930313e06f4e4e3fa463ee1790a",
+      "functions": [
+        {
+          "name": "post",
+          "params": [
+            "path",
+            "body"
+          ],
+          "exported": true,
+          "lineCount": 10
+        },
+        {
+          "name": "get",
+          "params": [
+            "path"
+          ],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "check",
+          "params": [
+            "label",
+            "condition",
+            "detail"
+          ],
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "main",
+          "params": [],
+          "exported": true,
+          "lineCount": 66
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "sys",
+          "specifiers": [
+            "sys"
+          ]
+        },
+        {
+          "source": "time",
+          "specifiers": [
+            "time"
+          ]
+        },
+        {
+          "source": "urllib.request",
+          "specifiers": [
+            "urllib.request"
+          ]
+        },
+        {
+          "source": "json",
+          "specifiers": [
+            "json"
+          ]
+        }
+      ],
+      "exports": [
+        "post",
+        "get",
+        "check",
+        "main"
+      ],
+      "totalLines": 117,
+      "hasStructuralAnalysis": true
+    },
+    "tests/test_rerank_server.py": {
+      "filePath": "tests/test_rerank_server.py",
+      "contentHash": "4a93ee82d2fdafd221e09d4e5c7694e6d320185fd02d4b34944f1294f6a703ed",
+      "functions": [
+        {
+          "name": "server",
+          "params": [],
+          "exported": true,
+          "lineCount": 15
+        },
+        {
+          "name": "client",
+          "params": [
+            "server"
+          ],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "test_model_is_loaded_with_the_requested_name_and_device",
+          "params": [
+            "server"
+          ],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "test_health_reports_the_model",
+          "params": [
+            "client"
+          ],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_rerank_sorts_by_score_and_keeps_original_indexes",
+          "params": [
+            "client"
+          ],
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "test_empty_texts_return_an_empty_list",
+          "params": [
+            "client"
+          ],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "test_scoring_error_returns_500_with_the_message",
+          "params": [
+            "server",
+            "client"
+          ],
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "test_invalid_request_is_rejected",
+          "params": [
+            "client"
+          ],
+          "exported": true,
+          "lineCount": 2
+        }
+      ],
+      "classes": [
+        {
+          "name": "FakeScores",
+          "methods": [
+            "tolist"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "FakeCrossEncoder",
+          "methods": [
+            "__init__",
+            "predict"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 16
+        }
+      ],
+      "imports": [
+        {
+          "source": "importlib",
+          "specifiers": [
+            "importlib"
+          ]
+        },
+        {
+          "source": "sys",
+          "specifiers": [
+            "sys"
+          ]
+        },
+        {
+          "source": "types",
+          "specifiers": [
+            "types"
+          ]
+        },
+        {
+          "source": "pytest",
+          "specifiers": [
+            "pytest"
+          ]
+        },
+        {
+          "source": "fastapi.testclient",
+          "specifiers": [
+            "TestClient"
+          ]
+        }
+      ],
+      "exports": [
+        "FakeScores",
+        "FakeCrossEncoder",
+        "server",
+        "client",
+        "test_model_is_loaded_with_the_requested_name_and_device",
+        "test_health_reports_the_model",
+        "test_rerank_sorts_by_score_and_keeps_original_indexes",
+        "test_empty_texts_return_an_empty_list",
+        "test_scoring_error_returns_500_with_the_message",
+        "test_invalid_request_is_rejected"
+      ],
+      "totalLines": 88,
+      "hasStructuralAnalysis": true
+    }
+  }
+}
