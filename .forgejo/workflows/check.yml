@@ -1,0 +1,20 @@
+# Forgejo Actions: check-all for this repo on the defiant runner. The same file is in every cluster
+# repo as .forgejo/workflows/check.yml; the copy in cluster-build/ops/ci/check.yml is the original
+# (cluster-build/ops/ci/README.md). It runs no third-party actions: ci-check.sh does the checkout.
+name: check
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: defiant
+    timeout-minutes: 90
+    steps:
+      - name: check-all
+        run: >-
+          ~/git/ai/cluster-build/ops/ci/ci-check.sh
+          "${{ github.event.repository.name }}"
+          "${{ github.event.pull_request.head.sha || github.sha }}"
