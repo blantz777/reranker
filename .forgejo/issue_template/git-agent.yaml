@@ -1,0 +1,41 @@
+# Issue form for a git-agent job (git-agent#7). One copy per repo, at
+# .forgejo/issue_template/git-agent.yaml; this is the copy to edit (cluster-build/ops/forgejo/
+# issue_template/), then copy it to all 15 repos. Forgejo writes each field as a "### <label>"
+# section, which git-agent's IssueForm reads; the git-agent label queues the issue.
+name: git-agent job
+about: Ask git-agent to change code in this repo. It works the issue and opens a pull request with you as reviewer.
+title: "git-agent: "
+labels:
+  - git-agent
+body:
+  - type: markdown
+    attributes:
+      value: |
+        git-agent works labelled issues one at a time, oldest first. When it's done it opens a pull request that closes this issue when merged; if it can't, it hands the issue back with `needs-you` and says why.
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Tool
+      description: What git-agent should do.
+      options:
+        - fix_issue
+        - document_file
+        - add_unit_tests
+        - generate_with_plan
+    validations:
+      required: true
+  - type: input
+    id: ref
+    attributes:
+      label: Ref
+      description: "What it works on: `branch:path` (a file for fix_issue and document_file; a file or folder for add_unit_tests and generate_with_plan)."
+      placeholder: master:src/main/java/com/lantz/Example.java
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: "What to do: the bug to fix, or what to build (needed for fix_issue and generate_with_plan)."
+    validations:
+      required: false
