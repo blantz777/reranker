@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
     "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Login agent for the reranker. deploy.sh installs it in ~/Library/LaunchAgents and runs the
+     current release (~/ai-env/reranker/current: rerank_server.py and the venv built from
+     requirements.lock), listening on loopback only (the router calls http://localhost:8090). -->
 <plist version="1.0">
 <dict>
     <key>Label</key>
@@ -8,10 +11,12 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/brian/git/ai/reranker/.venv/bin/python3</string>
-        <string>/Users/brian/git/ai/reranker/rerank_server.py</string>
+        <string>/Users/brian/ai-env/reranker/current/venv/bin/python3</string>
+        <string>/Users/brian/ai-env/reranker/current/rerank_server.py</string>
         <string>--model</string>
         <string>BAAI/bge-reranker-v2-m3</string>
+        <string>--host</string>
+        <string>127.0.0.1</string>
         <string>--port</string>
         <string>8090</string>
         <string>--device</string>
@@ -28,9 +33,9 @@
     <integer>30</integer>
 
     <key>StandardOutPath</key>
-    <string>/tmp/reranker.log</string>
+    <string>/Users/brian/ai-env/reranker/logs/reranker.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/tmp/reranker.log</string>
+    <string>/Users/brian/ai-env/reranker/logs/reranker.log</string>
 </dict>
 </plist>

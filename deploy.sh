@@ -1,0 +1,151 @@
+#!/bin/bash
+# Deploys the reranker like the other services (reranker#1): a release per commit, a smoke test,
+# and the previous release back on failure.
+#
+#   deploy.sh              deploy this checkout's HEAD (refuses uncommitted changes)
+#   deploy.sh --rollback   go back to the previous release
+#   deploy.sh --list       the releases kept (* = current)
+#
+# Layout (~/ai-env/reranker):
+#   releases/<time>-<commit>/   rerank_server.py, requirements.lock, venv -> ../../venvs/<lock hash>
+#   venvs/<lock hash>/          built from requirements.lock with pip; rebuilt only when it changes
+#   current -> releases/...     what the login agent runs (com.lantz.reranker.plist)
+#   logs/reranker.log
+# The newest 3 releases are kept, and the venvs they use.
+#
+# Smoke test: /health; a /rerank of two texts that ranks the relevant one first; and nothing
+# answering on the LAN address (it listens on loopback only).
+# Redirect output to a file; never pipe it.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")" && pwd)"
+HOME_DIR=${RERANKER_HOME:-$HOME/ai-env/reranker}
+LABEL=com.lantz.reranker
+AGENT=$HOME/Library/LaunchAgents/$LABEL.plist
+PYTHON=${RERANKER_PYTHON:-/opt/homebrew/bin/python3.12}
+CURL=/usr/bin/curl
+KEEP=3
+
+mkdir -p "$HOME_DIR/releases" "$HOME_DIR/venvs" "$HOME_DIR/logs"
+cd "$HOME_DIR"
+
+current() { [[ -L current ]] && basename "$(readlink current)" || true; }
+
+list() {
+  local cur; cur=$(current)
+  for r in $(ls releases | sort); do
+    [[ $r == "$cur" ]] && echo "* $r" || echo "  $r"
+  done
+}
+
+smoke() {
+  echo "smoke reranker:"
+  local ok=1
+  if $CURL -fsS --max-time 10 http://localhost:8090/health >/dev/null; then
+    echo "  ok    /health"
+  else
+    echo "  FAIL  /health" >&2; ok=0
+  fi
+  local out
+  out=$($CURL -fsS --max-time 30 -H 'Content-Type: application/json' http://localhost:8090/rerank \
+    -d '{"query":"What colour is the sky?","texts":["Bananas are yellow.","The sky is blue on a clear day."],"truncate":true}' || true)
+  if [[ $out == '[{"index":1,'* ]]; then
+    echo "  ok    /rerank ranks the relevant text first"
+  else
+    echo "  FAIL  /rerank: ${out:-no answer}" >&2; ok=0
+  fi
+  local lan; lan=$(ipconfig getifaddr en0 2>/dev/null || true)
+  if [[ -n $lan ]] && $CURL -fsS --max-time 5 "http://$lan:8090/health" >/dev/null 2>&1; then
+    echo "  FAIL  answers on the LAN address $lan (should be loopback only)" >&2; ok=0
+  else
+    echo "  ok    not listening on the LAN${lan:+ ($lan)}"
+  fi
+  [[ $ok == 1 ]] && echo "smoke reranker: passed"
+  [[ $ok == 1 ]]
+}
+
+# Installs the repo's plist when it differs from the installed one (reloading the agent), else
+# restarts the agent; then waits for /health (restart.sh).
+restart() {
+  if ! cmp -s "$REPO/$LABEL.plist" "$AGENT"; then
+    echo "$LABEL: installing the plist"
+    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+    cp "$REPO/$LABEL.plist" "$AGENT"
+    launchctl bootstrap "gui/$(id -u)" "$AGENT"
+  fi
+  "$REPO/restart.sh"
+}
+
+activate() { # <release>: point current at it, restart, smoke
+  ln -sfh "releases/$1" current
+  restart && smoke
+}
+
+prune() {
+  local keep; keep=$(ls releases | sort | tail -n $KEEP)
+  for r in $(ls releases); do
+    grep -qx "$r" <<<"$keep" || { rm -rf "releases/$r"; echo "release: removed old $r"; }
+  done
+  local used=""
+  for r in releases/*; do used+=" $(basename "$(readlink "$r/venv")")"; done
+  for v in $(ls venvs); do
+    [[ " $used " == *" $v "* ]] || { rm -rf "venvs/$v"; echo "venv: removed unused $v"; }
+  done
+}
+
+case "${1:-}" in
+  --list) list; exit 0 ;;
+  --rollback)
+    cur=$(current)
+    prev=$(ls releases | sort | grep -B1 -x "$cur" | head -1 || true)
+    if [[ -z $cur || -z $prev || $prev == "$cur" ]]; then echo "no previous release" >&2; exit 1; fi
+    echo "=== reranker: rolling back to $prev"
+    activate "$prev"
+    exit $? ;;
+  "") ;;
+  *) echo "usage: deploy.sh [--rollback|--list]" >&2; exit 2 ;;
+esac
+
+if [[ -n $(git -C "$REPO" status --porcelain -- rerank_server.py requirements.lock "$LABEL.plist") ]]; then
+  echo "deploy.sh: commit rerank_server.py, requirements.lock and the plist first" >&2
+  exit 1
+fi
+commit=$(git -C "$REPO" rev-parse --short HEAD)
+rel="$(date +%Y%m%d-%H%M%S)-$commit"
+mkdir "releases/$rel"
+git -C "$REPO" archive HEAD rerank_server.py requirements.lock | tar -x -C "releases/$rel"
+
+hash=$(shasum -a 256 "releases/$rel/requirements.lock" | cut -c1-12)
+if [[ ! -f venvs/$hash/.complete ]]; then
+  echo "venv: building $hash from requirements.lock"
+  rm -rf "venvs/$hash"
+  "$PYTHON" -m venv "venvs/$hash"
+  "venvs/$hash/bin/pip" install --quiet --disable-pip-version-check -r "releases/$rel/requirements.lock"
+  touch "venvs/$hash/.complete"
+fi
+ln -s "../../venvs/$hash" "releases/$rel/venv"
+
+prev=$(current)
+# The first deploy replaces the agent that ran from the git checkout: keep its plist to go back to.
+[[ -z $prev && -f $AGENT ]] && cp "$AGENT" "$HOME_DIR/pre-release.plist"
+echo "release: $rel (venv $hash)"
+if activate "$rel"; then
+  prune
+  echo "=== reranker: deployed $commit"
+  exit 0
+fi
+echo "=== reranker: smoke test failed" >&2
+if [[ -n $prev ]]; then
+  echo "=== reranker: rolling back to $prev" >&2
+  activate "$prev" || echo "=== reranker: the rollback failed too" >&2
+elif [[ -f $HOME_DIR/pre-release.plist ]]; then
+  echo "=== reranker: going back to the agent that ran from the git checkout" >&2
+  launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+  cp "$HOME_DIR/pre-release.plist" "$AGENT"
+  launchctl bootstrap "gui/$(id -u)" "$AGENT"
+  rm -f current
+else
+  echo "=== reranker: no previous release to go back to" >&2
+fi
+rm -rf "releases/$rel"
+exit 1

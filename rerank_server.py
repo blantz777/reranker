@@ -59,6 +59,9 @@ DEFAULT_MODEL = "BAAI/bge-reranker-v2-m3"
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--model", default=DEFAULT_MODEL)
+parser.add_argument("--host", default="127.0.0.1",
+                    help="Address to listen on. Default loopback: only the router, on the same host,"
+                         " calls it (cluster.reranker.url=http://localhost:8090). 0.0.0.0 for the LAN.")
 parser.add_argument("--port", type=int, default=8090)
 parser.add_argument("--device", default="cpu", choices=["cpu", "mps"],
                     help="Inference device. Default cpu to preserve GPU memory for Ollama models."
@@ -142,4 +145,4 @@ def rerank(req: RerankRequest):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=args.port)
+    uvicorn.run(app, host=args.host, port=args.port)

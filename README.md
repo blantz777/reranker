@@ -63,8 +63,8 @@ The model weights (~2.3 GB) download from Hugging Face into `~/.cache/huggingfac
 .venv/bin/python rerank_server.py --model BAAI/bge-reranker-v2-m3 --port 8090 --device mps
 ```
 
-You should see `Model ready in …s` and `Uvicorn running on http://0.0.0.0:8090`. Stop it (Ctrl-C)
-before installing the launchd service, which uses the same port.
+You should see `Model ready in …s` and `Uvicorn running on http://127.0.0.1:8090`. Stop it
+(Ctrl-C) before deploying the launchd service, which uses the same port.
 
 ---
 
@@ -140,49 +140,37 @@ Network privacy.
 
 ---
 
-## Install as a launchd service
+## Deploy (the launchd service)
 
-`com.lantz.reranker.plist` runs `.venv/bin/python3 rerank_server.py … --device mps` on port 8090
-and restarts it if it exits.
+Since 2026-11-22 (reranker#1) the service runs a release, not this checkout, like the other
+services. `deploy.sh` (commit first; redirect its output to a file, never pipe it):
 
-**1. Install and load:**
+1. copies `rerank_server.py` and `requirements.lock` at HEAD into
+   `~/ai-env/reranker/releases/<time>-<commit>/`;
+2. links it to a venv built from `requirements.lock` (`~/ai-env/reranker/venvs/<lock hash>`, built
+   only when the lock changes);
+3. points `~/ai-env/reranker/current` at it, installs `com.lantz.reranker.plist` in
+   `~/Library/LaunchAgents` when it changed, and restarts the agent (`restart.sh`);
+4. smoke-tests it: `/health`; a `/rerank` of two texts that must rank the relevant one first; and
+   nothing answering on the LAN address. A failure goes back to the previous release (on the first
+   deploy, to the agent that ran from the checkout).
+
+The newest 3 releases and their venvs are kept. `deploy.sh --rollback` goes back one,
+`deploy.sh --list` shows them. The log is `~/ai-env/reranker/logs/reranker.log`.
+
+**Loopback only:** the agent runs with `--host 127.0.0.1`. Its one caller is the router on the same
+host, at `cluster.reranker.url=http://localhost:8090` (`cluster-build/config/cluster.properties`).
+`--host 0.0.0.0` would open it to the LAN again; there is no authentication.
+
+**Dependencies:** `requirements.txt` says what the server needs; `requirements.lock` pins every
+package the service runs with (cluster-build#8). To update: a fresh venv, `pip install -r
+requirements.txt`, `pip freeze > requirements.lock`, run the tests and `test_rerank.py`, commit,
+deploy. The checkout's `.venv` is for development and the tests only.
 
 ```bash
-cp ~/git/ai/reranker/com.lantz.reranker.plist ~/Library/LaunchAgents/
-launchctl load ~/Library/LaunchAgents/com.lantz.reranker.plist
-```
-
-**2. Confirm it's running:**
-
-```bash
-/usr/bin/curl http://localhost:8090/health
-tail -f /tmp/reranker.log
-```
-
-**3. Point the router at it:** set `cluster.reranker.url` in `cluster.properties` (currently
-`http://defiant.blantz.net:8090`) and restart the router.
-
-### Managing the launchd service
-
-`restart.sh` restarts the login agent through `cluster-build/ops/restart-service.sh` and waits for
-`/health`. There is no deploy script: the service runs from this checkout, so edit in place and
-restart.
-
-```bash
-# Restart and wait for /health
-~/git/ai/reranker/restart.sh
-
-# Stop
-launchctl unload ~/Library/LaunchAgents/com.lantz.reranker.plist
-
-# Start
-launchctl load ~/Library/LaunchAgents/com.lantz.reranker.plist
-
-# Tail log
-tail -f /tmp/reranker.log
-
-# Check status
-launchctl list | grep reranker
+~/git/ai/reranker/restart.sh                     # restart and wait for /health
+launchctl list | grep reranker                   # status
+tail -f ~/ai-env/reranker/logs/reranker.log      # log
 ```
 
 ---
@@ -192,11 +180,13 @@ launchctl list | grep reranker
 | File | Purpose |
 |---|---|
 | `rerank_server.py` | FastAPI server — PyTorch cross-encoder, TEI-compatible `/rerank` endpoint |
-| `requirements.txt` | Python dependencies |
+| `requirements.txt` | Python dependencies (what the server needs) |
+| `requirements.lock` | Every runtime package pinned; the service's venv is built from it |
+| `deploy.sh` | Release, restart, smoke test, rollback (`--rollback`, `--list`) |
 | `requirements-dev.txt` | Test dependencies (pytest, coverage) |
 | `pyproject.toml` | pytest configuration and the 95% coverage gate |
 | `tests/` | Unit tests for `rerank_server.py` |
 | `test_rerank.py` | Functional test suite — run against a live server |
 | `restart.sh` | Restart the launchd agent and wait for `/health` |
-| `com.lantz.reranker.plist` | launchd service definition (defiant, `--device mps`) |
+| `com.lantz.reranker.plist` | launchd service definition (defiant, `--device mps`, loopback, runs `~/ai-env/reranker/current`) |
 | `README.md` | This file |
