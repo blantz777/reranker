@@ -29,6 +29,16 @@ reranks (~0.3 s per RAG question) a model generating on the same GPU runs at rou
 [{"index": 1, "score": 0.97}, {"index": 0, "score": 0.23}]
 ```
 
+Limits, set by environment variables (in the plist's `EnvironmentVariables`, if ever needed):
+
+| Variable | Default | Over the limit |
+|---|---|---|
+| `RERANKER_MAX_TEXTS` | 256 texts per request | 413, whatever `truncate` says |
+| `RERANKER_MAX_TEXT_CHARS` | 8,000 characters per text (and for the query) | cut to the limit when `truncate` is true or absent (the router always sends true); 413 when false, as TEI does |
+
+Requests are scored one at a time (a lock around `model.predict`): FastAPI runs the handler in
+its thread pool, and the model on MPS is not safe for concurrent calls.
+
 ---
 
 ## Setup (on defiant)
