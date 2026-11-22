@@ -64,14 +64,31 @@ smoke() {
   [[ $ok == 1 ]]
 }
 
+# Replaces the login agent's plist and loads it. `launchctl bootout` returns before launchd has
+# unloaded the agent, and a bootstrap then fails with "5: Input/output error" (the first deploy,
+# 2026-11-22, left the reranker down that way): wait until it is gone, and retry the bootstrap.
+reload_agent() { # <plist to install>
+  local domain="gui/$(id -u)"
+  launchctl bootout "$domain/$LABEL" 2>/dev/null || true
+  for _ in $(seq 1 30); do
+    launchctl print "$domain/$LABEL" >/dev/null 2>&1 || break
+    sleep 1
+  done
+  cp "$1" "$AGENT"
+  for attempt in 1 2 3 4 5; do
+    launchctl bootstrap "$domain" "$AGENT" 2>/dev/null && return 0
+    sleep "$attempt"
+  done
+  echo "$LABEL: launchctl bootstrap failed" >&2
+  return 1
+}
+
 # Installs the repo's plist when it differs from the installed one (reloading the agent), else
 # restarts the agent; then waits for /health (restart.sh).
 restart() {
   if ! cmp -s "$REPO/$LABEL.plist" "$AGENT"; then
     echo "$LABEL: installing the plist"
-    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-    cp "$REPO/$LABEL.plist" "$AGENT"
-    launchctl bootstrap "gui/$(id -u)" "$AGENT"
+    reload_agent "$REPO/$LABEL.plist" || return 1
   fi
   "$REPO/restart.sh"
 }
@@ -129,7 +146,7 @@ prev=$(current)
 # The first deploy replaces the agent that ran from the git checkout: keep its plist to go back to.
 [[ -z $prev && -f $AGENT ]] && cp "$AGENT" "$HOME_DIR/pre-release.plist"
 echo "release: $rel (venv $hash)"
-if activate "$rel"; then
+if activate "$rel"; then  # (a failure here must reach the rollback below, not end the script)
   prune
   echo "=== reranker: deployed $commit"
   exit 0
@@ -140,10 +157,12 @@ if [[ -n $prev ]]; then
   activate "$prev" || echo "=== reranker: the rollback failed too" >&2
 elif [[ -f $HOME_DIR/pre-release.plist ]]; then
   echo "=== reranker: going back to the agent that ran from the git checkout" >&2
-  launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-  cp "$HOME_DIR/pre-release.plist" "$AGENT"
-  launchctl bootstrap "gui/$(id -u)" "$AGENT"
   rm -f current
+  if reload_agent "$HOME_DIR/pre-release.plist" && "$REPO/restart.sh"; then
+    echo "=== reranker: the checkout's agent runs again" >&2
+  else
+    echo "=== reranker: going back failed too: the reranker is DOWN" >&2
+  fi
 else
   echo "=== reranker: no previous release to go back to" >&2
 fi
