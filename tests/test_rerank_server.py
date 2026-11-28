@@ -34,22 +34,60 @@ class FakeCrossEncoder:
         )
 
 
-@pytest.fixture(scope="module")
-def server():
+class FakeVectors(list):
+    """What encode returns: one row per input."""
+
+
+class FakeSentenceTransformer:
+    """Embeds a text as [length, number of words, 1 when normalized else 0]."""
+
+    def __init__(self, name, device):
+        self.name, self.device = name, device
+        self.max_seq_length = None
+        self.fail = False
+        self.calls = []
+
+    def encode(self, texts, normalize_embeddings=True, show_progress_bar=True):
+        assert show_progress_bar is False
+        if self.fail:
+            raise RuntimeError("embed boom")
+        self.calls.append((list(texts), normalize_embeddings))
+        return FakeVectors([len(t), len(t.split()), 1 if normalize_embeddings else 0] for t in texts)
+
+
+def load_server(*extra):
     fake = types.ModuleType("sentence_transformers")
     fake.CrossEncoder = FakeCrossEncoder
+    fake.SentenceTransformer = FakeSentenceTransformer
     saved = sys.modules.get("sentence_transformers")
     sys.modules["sentence_transformers"] = fake
     argv = sys.argv
-    sys.argv = ["rerank_server.py", "--model", "test-model", "--device", "cpu"]
+    sys.argv = ["rerank_server.py", "--model", "test-model", "--device", "cpu", *extra]
     try:
         sys.modules.pop("rerank_server", None)
         module = importlib.import_module("rerank_server")
     finally:
         sys.argv = argv
-    yield module
-    if saved is not None:
-        sys.modules["sentence_transformers"] = saved
+        if saved is not None:
+            sys.modules["sentence_transformers"] = saved
+    return module
+
+
+@pytest.fixture(scope="module")
+def server():
+    return load_server()
+
+
+@pytest.fixture(scope="module")
+def embed_server():
+    return load_server("--embed-model", "test-embed", "--embed-max-tokens", "512")
+
+
+@pytest.fixture
+def embed_client(embed_server):
+    embed_server.embedder.fail = False
+    embed_server.embedder.calls.clear()
+    return TestClient(embed_server.app)
 
 
 @pytest.fixture
@@ -257,3 +295,67 @@ def test_env_int(server, monkeypatch, raw, expected):
     else:
         monkeypatch.setenv("RERANKER_TEST_INT", raw)
     assert server.env_int("RERANKER_TEST_INT", 7) == expected
+
+
+# ---------------------------------------------------------------------------
+# /embed
+# ---------------------------------------------------------------------------
+
+
+def test_without_an_embed_model_embed_answers_404(client):
+    response = client.post("/embed", json={"inputs": ["a"]})
+    assert response.status_code == 404
+    assert "--embed-model" in response.json()["detail"]
+
+
+def test_health_without_an_embed_model_names_none(client):
+    assert "embed_model" not in client.get("/health").json()
+
+
+def test_embed_model_is_loaded_warmed_and_capped(embed_server):
+    model = embed_server.embedder
+    assert (model.name, model.device, model.max_seq_length) == ("test-embed", "cpu", 512)
+
+
+def test_health_names_the_embed_model(embed_client):
+    assert embed_client.get("/health").json() == {
+        "status": "ok", "model": "test-model", "embed_model": "test-embed"}
+
+
+def test_embed_returns_one_vector_per_input_in_order(embed_server, embed_client):
+    response = embed_client.post("/embed", json={"inputs": ["one two", "three"]})
+    assert response.status_code == 200
+    assert response.json() == [[7.0, 2.0, 1.0], [5.0, 1.0, 1.0]]
+    assert embed_server.embedder.calls == [(["one two", "three"], True)]
+
+
+def test_embed_accepts_a_single_string(embed_client):
+    assert embed_client.post("/embed", json={"inputs": "hi"}).json() == [[2.0, 1.0, 1.0]]
+
+
+def test_embed_can_skip_normalizing(embed_client):
+    body = {"inputs": ["hi"], "normalize": False}
+    assert embed_client.post("/embed", json=body).json() == [[2.0, 1.0, 0.0]]
+
+
+def test_embed_of_nothing_is_an_empty_list(embed_server, embed_client):
+    assert embed_client.post("/embed", json={"inputs": []}).json() == []
+    assert embed_server.embedder.calls == []
+
+
+def test_embed_error_returns_500(embed_server, embed_client):
+    embed_server.embedder.fail = True
+    response = embed_client.post("/embed", json={"inputs": ["a"]})
+    assert response.status_code == 500
+    assert response.json() == {"detail": "embed boom"}
+    assert not embed_server.embed_lock.locked()
+
+
+def test_embed_caps_inputs_and_cuts_long_ones(embed_server, embed_client, monkeypatch):
+    monkeypatch.setattr(embed_server, "MAX_TEXTS", 2)
+    monkeypatch.setattr(embed_server, "MAX_TEXT_CHARS", 3)
+    assert embed_client.post("/embed", json={"inputs": ["a", "b", "c"]}).status_code == 413
+    assert embed_client.post("/embed", json={"inputs": ["abcdef"]}).json() == [[3.0, 1.0, 1.0]]
+    refused = embed_client.post("/embed", json={"inputs": ["abcdef"], "truncate": False})
+    assert refused.status_code == 413
+    assert "inputs[0]" in refused.json()["detail"]

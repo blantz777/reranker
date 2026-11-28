@@ -1,5 +1,5 @@
 """
-PyTorch (sentence-transformers) cross-encoder reranker server.
+PyTorch (sentence-transformers) cross-encoder reranker server, and optionally an embedding model.
 
 Exposes POST /rerank with the same JSON contract as TEI (Text Embeddings Inference)
 so that TeiScoringModel in Ai-router works without any Java changes.
@@ -9,6 +9,18 @@ Request:
 
 Response (descending score order, indexed to original position):
   [{"index": 2, "score": 0.97}, {"index": 0, "score": 0.45}, ...]
+
+With --embed-model, also POST /embed, TEI's embedding contract (cluster-build#26: the router's code
+search embeds with Qwen3-Embedding-0.6B here):
+
+Request:
+  { "inputs": "text" | ["text1", ...], "normalize": true, "truncate": true }
+
+Response (one vector per input, in input order):
+  [[0.01, -0.2, ...], ...]
+
+A query instruction (Qwen3's "Instruct: ...\nQuery: ") is the caller's to prepend. Without
+--embed-model, /embed answers 404.
 
 Limits (environment variables, read at startup):
   RERANKER_MAX_TEXTS       texts per request (default 256); more is refused with 413.
@@ -22,11 +34,11 @@ import logging
 import os
 import threading
 import time
-from typing import Optional
+from typing import Optional, Union
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from sentence_transformers import CrossEncoder
+from sentence_transformers import CrossEncoder, SentenceTransformer
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger(__name__)
@@ -63,6 +75,11 @@ parser.add_argument("--host", default="127.0.0.1",
                     help="Address to listen on. Default loopback: only the router, on the same host,"
                          " calls it (cluster.reranker.url=http://localhost:8090). 0.0.0.0 for the LAN.")
 parser.add_argument("--port", type=int, default=8090)
+parser.add_argument("--embed-model", default="",
+                    help="An embedding model served on /embed (e.g. Qwen/Qwen3-Embedding-0.6B);"
+                         " none by default.")
+parser.add_argument("--embed-max-tokens", type=int, default=1024,
+                    help="Tokens of each input the embedding model reads; the rest is cut.")
 parser.add_argument("--device", default="cpu", choices=["cpu", "mps"],
                     help="Inference device. Default cpu to preserve GPU memory for Ollama models."
                          " Use mps where the GPU has memory to spare (~2.5 GB): on the 128GB"
@@ -80,6 +97,19 @@ log.info("Model ready in %.1fs", time.time() - t0)
 # (and MPS) is not safe for concurrent predict calls, so they are serialized.
 model_lock = threading.Lock()
 
+embedder = None
+if args.embed_model:
+    log.info("Loading embedding model: %s (device=%s)", args.embed_model, args.device)
+    t0 = time.time()
+    embedder = SentenceTransformer(args.embed_model, device=args.device)
+    embedder.max_seq_length = args.embed_max_tokens
+    embedder.encode(["warmup"], normalize_embeddings=True, show_progress_bar=False)
+    log.info("Embedding model ready in %.1fs", time.time() - t0)
+
+# Its own lock: the router's code indexer embeds in batches, and a chat's rerank shouldn't wait
+# behind one.
+embed_lock = threading.Lock()
+
 # ---------------------------------------------------------------------------
 # API
 # ---------------------------------------------------------------------------
@@ -93,9 +123,18 @@ class RerankRequest(BaseModel):
     truncate: Optional[bool] = True
 
 
+class EmbedRequest(BaseModel):
+    inputs: Union[str, list[str]]
+    normalize: Optional[bool] = True
+    truncate: Optional[bool] = True
+
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": args.model}
+    body = {"status": "ok", "model": args.model}
+    if embedder is not None:
+        body["embed_model"] = args.embed_model
+    return body
 
 
 def fit(text: str, what: str, truncate: bool) -> str:
@@ -141,6 +180,32 @@ def rerank(req: RerankRequest):
     elapsed_ms = (time.time() - t0) * 1000
     log.info("Reranked %d chunks in %.1fms", len(texts), elapsed_ms)
     return indexed
+
+
+@app.post("/embed")
+def embed(req: EmbedRequest):
+    if embedder is None:
+        raise HTTPException(status_code=404, detail="no embedding model; start with --embed-model")
+    inputs = [req.inputs] if isinstance(req.inputs, str) else req.inputs
+    if not inputs:
+        return []
+    if len(inputs) > MAX_TEXTS:
+        raise HTTPException(
+            status_code=413,
+            detail=f"{len(inputs)} inputs, more than the maximum {MAX_TEXTS} per request",
+        )
+    truncate = req.truncate is not False
+    texts = [fit(t, f"inputs[{i}]", truncate) for i, t in enumerate(inputs)]
+    t0 = time.time()
+    try:
+        with embed_lock:
+            vectors = embedder.encode(
+                texts, normalize_embeddings=req.normalize is not False, show_progress_bar=False)
+    except Exception as e:
+        log.error("Embedding error: %s", e)
+        raise HTTPException(status_code=500, detail=str(e))
+    log.info("Embedded %d inputs in %.1fms", len(texts), (time.time() - t0) * 1000)
+    return [[float(x) for x in v] for v in vectors]
 
 
 if __name__ == "__main__":

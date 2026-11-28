@@ -13,7 +13,8 @@
 #   logs/reranker.log
 # The newest 3 releases are kept, and the venvs they use.
 #
-# Smoke test: /health; a /rerank of two texts that ranks the relevant one first; and nothing
+# Smoke test: /health; a /rerank of two texts that ranks the relevant one first; when the plist
+# names an --embed-model, an /embed that returns one vector (cluster-build#26); and nothing
 # answering on the LAN address (it listens on loopback only).
 # Redirect output to a file; never pipe it.
 set -euo pipefail
@@ -53,6 +54,15 @@ smoke() {
     echo "  ok    /rerank ranks the relevant text first"
   else
     echo "  FAIL  /rerank: ${out:-no answer}" >&2; ok=0
+  fi
+  if grep -q -- '--embed-model' "$AGENT"; then
+    out=$($CURL -fsS --max-time 30 -H 'Content-Type: application/json' http://localhost:8090/embed \
+      -d '{"inputs":["class NodeGate {}"]}' || true)
+    if [[ $out == '[['*']]' ]]; then
+      echo "  ok    /embed returns a vector"
+    else
+      echo "  FAIL  /embed: ${out:0:200}" >&2; ok=0
+    fi
   fi
   local lan; lan=$(ipconfig getifaddr en0 2>/dev/null || true)
   if [[ -n $lan ]] && $CURL -fsS --max-time 5 "http://$lan:8090/health" >/dev/null 2>&1; then

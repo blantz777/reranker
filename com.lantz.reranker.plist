@@ -21,6 +21,8 @@
         <string>8090</string>
         <string>--device</string>
         <string>mps</string>
+        <string>--embed-model</string>
+        <string>Qwen/Qwen3-Embedding-0.6B</string>
     </array>
 
     <key>RunAtLoad</key>

@@ -8,6 +8,11 @@ Embeddings Inference), so `TeiScoringModel` in Ai-router works without any Java 
 
 Runs on the 128GB M1 Ultra (`defiant.blantz.net`, the router host) on its GPU (`--device mps`).
 
+It also serves an embedding model, `Qwen/Qwen3-Embedding-0.6B` (`--embed-model`, 1024 dimensions,
+inputs read up to `--embed-max-tokens` 1024 tokens), on `POST /embed`: the router's code search
+embeds with it (cluster-build#26, collection `code_v2`). Without `--embed-model`, `/embed` answers
+404. Its own lock, so a code index batch doesn't hold up a chat's rerank; ~1.2 GB more GPU memory.
+
 | Where | Device | 20 wiki-length chunks |
 |---|---|---|
 | M1 Ultra 128GB (current host) | GPU (MPS) | ~0.3 s; 0.4–0.65 s while a model generates on the same GPU |
@@ -38,6 +43,18 @@ Limits, set by environment variables (in the plist's `EnvironmentVariables`, if 
 
 Requests are scored one at a time (a lock around `model.predict`): FastAPI runs the handler in
 its thread pool, and the model on MPS is not safe for concurrent calls.
+
+```json
+// POST /embed (TEI's contract)
+{ "inputs": ["text1", "text2"], "normalize": true, "truncate": true }   // or "inputs": "text"
+
+// Response — one vector per input, in input order
+[[0.012, -0.031, ...], [...]]
+```
+
+The caller adds any query instruction itself (the router sends Qwen3's `Instruct: …\nQuery: `
+before a question, nothing before a chunk). The same two limits apply; `/health` adds
+`embed_model` when one is loaded.
 
 ---
 
@@ -151,8 +168,9 @@ services. `deploy.sh` (commit first; redirect its output to a file, never pipe i
    only when the lock changes);
 3. points `~/ai-env/reranker/current` at it, installs `com.lantz.reranker.plist` in
    `~/Library/LaunchAgents` when it changed, and restarts the agent (`restart.sh`);
-4. smoke-tests it: `/health`; a `/rerank` of two texts that must rank the relevant one first; and
-   nothing answering on the LAN address. A failure goes back to the previous release (on the first
+4. smoke-tests it: `/health`; a `/rerank` of two texts that must rank the relevant one first; an
+   `/embed` returning a vector, when the plist names `--embed-model`; and nothing answering on the
+   LAN address. A failure goes back to the previous release (on the first
    deploy, to the agent that ran from the checkout).
 
 The newest 3 releases and their venvs are kept. `deploy.sh --rollback` goes back one,
