@@ -24,6 +24,15 @@ On the M2 Max it had to run on CPU: the critics' model fills most of that 32GB m
 memory. The M1 Ultra has room for the reranker's ~2.5 GB next to its Ollama models. While it
 reranks (~0.3 s per RAG question) a model generating on the same GPU runs at roughly half speed.
 
+**GPU memory is given back after every request** (reranker#3). PyTorch on MPS keeps each buffer a
+batch needed, for the next one; with the code indexer's `/embed` batches the process grew to 22 GB
+of GPU memory for ~3.5 GB of models. On defiant, already deep in swap, those buffers were paged
+out between requests, and reranks took 5–40 s (median 4–6 s in busy hours, past the router's 10 s
+timeout). The server now calls `torch.mps.empty_cache()` after each `/rerank` and `/embed`: it
+stays at ~3.3 GB, and 20 chunks take ~0.5 s. `/health` shows `gpu_memory` (`driver_mb`: held,
+`current_mb`: in use). The log line gives the scoring time and, apart, the wait for the model's
+lock (`waited …ms`), so queueing and slow scoring can be told apart.
+
 ## Request / response format
 
 ```json

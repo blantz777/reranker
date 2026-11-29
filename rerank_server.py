@@ -27,6 +27,12 @@ Limits (environment variables, read at startup):
   RERANKER_MAX_TEXT_CHARS  characters per text and for the query (default 8000). Longer input is
                            cut to the limit when "truncate" is true (the default, and what the
                            router sends) and refused with 413 when it is false, as TEI does.
+
+On mps, every request gives PyTorch's cached GPU buffers back afterwards (torch.mps.empty_cache).
+PyTorch keeps every buffer a batch needed for the next one; over a day of the code indexer's
+/embed batches the process held 22 GB of GPU memory for ~3.5 GB of models, on a host already deep
+in swap, and its reranks stalled for 5-40 s while their buffers were paged back in (reranker#3).
+Freeing them costs ~nothing next to a request. /health reports the GPU memory held.
 """
 
 import argparse
@@ -110,6 +116,22 @@ if args.embed_model:
 # behind one.
 embed_lock = threading.Lock()
 
+
+def release_gpu_cache():
+    """On mps, gives PyTorch's cached, unused GPU buffers back to the system (reranker#3)."""
+    if args.device == "mps":
+        import torch
+        torch.mps.empty_cache()
+
+
+def gpu_memory():
+    """GPU memory this process holds (driver) and uses (current), in MB; None off mps."""
+    if args.device != "mps":
+        return None
+    import torch
+    return {"driver_mb": round(torch.mps.driver_allocated_memory() / 2**20),
+            "current_mb": round(torch.mps.current_allocated_memory() / 2**20)}
+
 # ---------------------------------------------------------------------------
 # API
 # ---------------------------------------------------------------------------
@@ -134,6 +156,9 @@ def health():
     body = {"status": "ok", "model": args.model}
     if embedder is not None:
         body["embed_model"] = args.embed_model
+    memory = gpu_memory()
+    if memory is not None:
+        body["gpu_memory"] = memory
     return body
 
 
@@ -166,7 +191,11 @@ def rerank(req: RerankRequest):
     t0 = time.time()
     try:
         with model_lock:
-            scores = model.predict([(query, t) for t in texts]).tolist()
+            t1 = time.time()
+            try:
+                scores = model.predict([(query, t) for t in texts]).tolist()
+            finally:
+                release_gpu_cache()
     except Exception as e:
         log.error("Scoring error: %s", e)
         raise HTTPException(status_code=500, detail=str(e))
@@ -177,8 +206,8 @@ def rerank(req: RerankRequest):
         key=lambda x: x["score"],
         reverse=True,
     )
-    elapsed_ms = (time.time() - t0) * 1000
-    log.info("Reranked %d chunks in %.1fms", len(texts), elapsed_ms)
+    log.info("Reranked %d chunks in %.1fms (waited %.1fms for the model)", len(texts),
+             (time.time() - t1) * 1000, (t1 - t0) * 1000)
     return indexed
 
 
@@ -199,12 +228,18 @@ def embed(req: EmbedRequest):
     t0 = time.time()
     try:
         with embed_lock:
-            vectors = embedder.encode(
-                texts, normalize_embeddings=req.normalize is not False, show_progress_bar=False)
+            t1 = time.time()
+            try:
+                vectors = embedder.encode(
+                    texts, normalize_embeddings=req.normalize is not False,
+                    show_progress_bar=False)
+            finally:
+                release_gpu_cache()
     except Exception as e:
         log.error("Embedding error: %s", e)
         raise HTTPException(status_code=500, detail=str(e))
-    log.info("Embedded %d inputs in %.1fms", len(texts), (time.time() - t0) * 1000)
+    log.info("Embedded %d inputs in %.1fms (waited %.1fms for the model)", len(texts),
+             (time.time() - t1) * 1000, (t1 - t0) * 1000)
     return [[float(x) for x in v] for v in vectors]
 
 

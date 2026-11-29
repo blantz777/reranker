@@ -359,3 +359,76 @@ def test_embed_caps_inputs_and_cuts_long_ones(embed_server, embed_client, monkey
     refused = embed_client.post("/embed", json={"inputs": ["abcdef"], "truncate": False})
     assert refused.status_code == 413
     assert "inputs[0]" in refused.json()["detail"]
+
+
+# ---------------------------------------------------------------------------
+# GPU cache (reranker#3)
+# ---------------------------------------------------------------------------
+
+
+class FakeMps:
+    def __init__(self):
+        self.emptied = 0
+
+    def empty_cache(self):
+        self.emptied += 1
+
+    def driver_allocated_memory(self):
+        return 3 * 2**30
+
+    def current_allocated_memory(self):
+        return 1 * 2**30
+
+
+@pytest.fixture
+def fake_mps(monkeypatch):
+    mps = FakeMps()
+    torch = types.ModuleType("torch")
+    torch.mps = mps
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    return mps
+
+
+@pytest.fixture
+def on_mps(server, embed_server, monkeypatch, fake_mps):
+    monkeypatch.setattr(server.args, "device", "mps")
+    monkeypatch.setattr(embed_server.args, "device", "mps")
+    return fake_mps
+
+
+def test_on_cpu_nothing_is_released_and_health_has_no_gpu_memory(server, client, fake_mps):
+    assert client.post("/rerank", json={"query": "q", "texts": ["a"]}).status_code == 200
+    assert fake_mps.emptied == 0
+    assert "gpu_memory" not in client.get("/health").json()
+
+
+def test_on_mps_a_rerank_releases_the_cache(client, on_mps):
+    assert client.post("/rerank", json={"query": "q", "texts": ["a", "b"]}).status_code == 200
+    assert on_mps.emptied == 1
+
+
+def test_on_mps_a_failed_rerank_still_releases_the_cache(server, client, on_mps):
+    server.model.fail = True
+    assert client.post("/rerank", json={"query": "q", "texts": ["a"]}).status_code == 500
+    assert on_mps.emptied == 1
+
+
+def test_on_mps_an_embed_releases_the_cache(embed_client, on_mps):
+    assert embed_client.post("/embed", json={"inputs": ["a"]}).status_code == 200
+    assert on_mps.emptied == 1
+
+
+def test_on_mps_a_failed_embed_still_releases_the_cache(embed_server, embed_client, on_mps):
+    embed_server.embedder.fail = True
+    assert embed_client.post("/embed", json={"inputs": ["a"]}).status_code == 500
+    assert on_mps.emptied == 1
+
+
+def test_on_mps_health_reports_gpu_memory(client, on_mps):
+    assert client.get("/health").json()["gpu_memory"] == {"driver_mb": 3072, "current_mb": 1024}
+
+
+def test_the_log_separates_waiting_from_scoring(client, caplog):
+    with caplog.at_level("INFO"):
+        client.post("/rerank", json={"query": "q", "texts": ["a"]})
+    assert any("Reranked 1 chunks in" in r.message and "waited" in r.message for r in caplog.records)
