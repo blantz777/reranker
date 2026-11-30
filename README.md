@@ -4,7 +4,7 @@ Cross-encoder reranker server for the Ai-router RAG pipeline: `BAAI/bge-reranker
 sentence-transformers (PyTorch), exposing `POST /rerank` with the same JSON contract as TEI (Text
 Embeddings Inference), so `TeiScoringModel` in Ai-router works without any Java changes. The router finds it through
 `cluster.reranker.url` in `~/git/ai/cluster-build/config/cluster.properties` (Ai-router's
-`reranker.properties` maps it to `cluster.reranker.base-url`).
+`rag.properties` maps it to `cluster.reranker.base-url`).
 
 Runs on the 128GB M1 Ultra (`defiant.blantz.net`, the router host) on its GPU (`--device mps`).
 
