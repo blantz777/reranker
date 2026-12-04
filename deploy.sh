@@ -78,7 +78,8 @@ smoke() {
 # unloaded the agent, and a bootstrap then fails with "5: Input/output error" (the first deploy,
 # 2026-11-22, left the reranker down that way): wait until it is gone, and retry the bootstrap.
 reload_agent() { # <plist to install>
-  local domain="gui/$(id -u)"
+  local domain
+  domain="gui/$(id -u)"
   launchctl bootout "$domain/$LABEL" 2>/dev/null || true
   for _ in $(seq 1 30); do
     launchctl print "$domain/$LABEL" >/dev/null 2>&1 || break
@@ -110,12 +111,16 @@ activate() { # <release>: point current at it, restart, smoke
 
 prune() {
   local keep; keep=$(ls releases | sort | tail -n $KEEP)
-  for r in $(ls releases); do
+  for r in releases/*; do
+    [[ -e $r ]] || continue
+    r=${r#releases/}
     grep -qx "$r" <<<"$keep" || { rm -rf "releases/$r"; echo "release: removed old $r"; }
   done
   local used=""
   for r in releases/*; do used+=" $(basename "$(readlink "$r/venv")")"; done
-  for v in $(ls venvs); do
+  for v in venvs/*; do
+    [[ -e $v ]] || continue
+    v=${v#venvs/}
     [[ " $used " == *" $v "* ]] || { rm -rf "venvs/$v"; echo "venv: removed unused $v"; }
   done
 }

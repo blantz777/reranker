@@ -198,7 +198,7 @@ def rerank(req: RerankRequest):
                 release_gpu_cache()
     except Exception as e:
         log.error("Scoring error: %s", e)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
     # predict() returns scores in input order; sort descending by score for TEI compat
     indexed = sorted(
@@ -237,7 +237,7 @@ def embed(req: EmbedRequest):
                 release_gpu_cache()
     except Exception as e:
         log.error("Embedding error: %s", e)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
     log.info("Embedded %d inputs in %.1fms (waited %.1fms for the model)", len(texts),
              (time.time() - t1) * 1000, (t1 - t0) * 1000)
     return [[float(x) for x in v] for v in vectors]
