@@ -10,7 +10,7 @@ Runs on the 128GB M1 Ultra (`defiant.blantz.net`, the router host) on its GPU (`
 
 It also serves an embedding model, `Qwen/Qwen3-Embedding-0.6B` (`--embed-model`, 1024 dimensions,
 inputs read up to `--embed-max-tokens` 1024 tokens), on `POST /embed`: the router's code search
-embeds with it (cluster-build#26, collection `code_v2`). Without `--embed-model`, `/embed` answers
+embeds with it (cluster-build#26). Without `--embed-model`, `/embed` answers
 404. Its own lock, so a code index batch doesn't hold up a chat's rerank; ~1.2 GB more GPU memory.
 
 | Where | Device | 20 wiki-length chunks |
