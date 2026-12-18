@@ -1,12 +1,18 @@
 # Forgejo Actions: check-all for this repo on the defiant runner. The same file is in every cluster
 # repo as .forgejo/workflows/check.yml; the copy in cluster-build/ops/ci/check.yml is the original
 # (cluster-build/ops/ci/README.md). It runs no third-party actions: ci-check.sh does the checkout.
+#
+# pull_request_target, not pull_request: Forgejo then runs master's copy of this file for a pull
+# request, never the pull request's own, so a pull request can't change what the runner does on
+# defiant (cluster-build#43). For the same reason only pushes to master start a check: a pushed
+# branch would run the branch's copy. ci-check.sh runs the code of a commit that isn't on master in
+# a VM.
 name: check
 
 on:
   push:
-    branches: ["**"]
-  pull_request:
+    branches: [master]
+  pull_request_target:
 
 jobs:
   check:
