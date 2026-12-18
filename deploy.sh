@@ -19,7 +19,7 @@
 # Smoke test: /health; a /rerank of two texts that ranks the relevant one first; when the plist
 # names an --embed-model, an /embed that returns one vector (cluster-build#26); and on the LAN
 # address, when the plist listens there (--host 0.0.0.0), a refusal (401) without the key and an
-# answer with it, or nothing at all when it listens on loopback only (reranker#4).
+# answer (200) with the one in $KEY_FILE, or nothing at all when it listens on loopback only (reranker#4).
 # Redirect output to a file; never pipe it.
 set -euo pipefail
 
@@ -30,6 +30,7 @@ AGENT=$HOME/Library/LaunchAgents/$LABEL.plist
 PYTHON=${RERANKER_PYTHON:-/opt/homebrew/bin/python3.12}
 CURL=/usr/bin/curl
 KEEP=3
+KEY_FILE=${RERANKER_KEY_FILE:-$HOME/.config/ai-secrets/reranker.api-key}
 
 mkdir -p "$HOME_DIR/releases" "$HOME_DIR/venvs" "$HOME_DIR/logs"
 cd "$HOME_DIR"
@@ -72,14 +73,20 @@ smoke() {
   if [[ -z $lan ]]; then
     echo "  skip  the LAN checks (no address on en0)"
   elif grep -qx '[[:space:]]*<string>0.0.0.0</string>' "$AGENT"; then
-    # Listening on the LAN: a caller from another machine needs the key. This request comes from
-    # this machine's own LAN address, which is loopback to the kernel, so it can't show the 401;
-    # that is the unit tests' job and the check from mini2 in the README.
+    # Listening on the LAN: this machine's own LAN address is another machine to the server (only
+    # loopback is exempt), so it must refuse without the key and answer with it (reranker#4).
     code=$($CURL -s -o /dev/null -w '%{http_code}' --max-time 5 "http://$lan:8090/health" || true)
-    if [[ $code == 200 ]]; then
-      echo "  ok    answers on the LAN address $lan"
+    if [[ $code == 401 ]]; then
+      echo "  ok    the LAN address $lan refuses a caller without the key"
     else
-      echo "  FAIL  /health on the LAN address $lan answered ${code:-nothing}" >&2; ok=0
+      echo "  FAIL  /health on the LAN address $lan without a key answered ${code:-nothing}, not 401" >&2; ok=0
+    fi
+    code=$(printf 'Authorization: Bearer %s\n' "$(head -n 1 "$KEY_FILE")" |
+      $CURL -s -o /dev/null -w '%{http_code}' --max-time 5 -H @- "http://$lan:8090/health" || true)
+    if [[ $code == 200 ]]; then
+      echo "  ok    the LAN address $lan answers a caller with the key"
+    else
+      echo "  FAIL  /health on the LAN address $lan with the key answered ${code:-nothing}, not 200" >&2; ok=0
     fi
   elif $CURL -fsS --max-time 5 "http://$lan:8090/health" >/dev/null 2>&1; then
     echo "  FAIL  answers on the LAN address $lan (should be loopback only)" >&2; ok=0
