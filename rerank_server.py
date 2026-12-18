@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Brian Lantz
+
 """
 PyTorch (sentence-transformers) cross-encoder reranker server, and optionally an embedding model.
 

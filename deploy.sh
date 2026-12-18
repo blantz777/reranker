@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Brian Lantz
+
 # Deploys the reranker like the other services (reranker#1): a release per commit, a smoke test,
 # and the previous release back on failure.
 #

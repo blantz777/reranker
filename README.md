@@ -217,3 +217,7 @@ tail -f ~/ai-env/reranker/logs/reranker.log      # log
 | `restart.sh` | Restart the launchd agent and wait for `/health` |
 | `com.lantz.reranker.plist` | launchd service definition (defiant, `--device mps`, loopback, runs `~/ai-env/reranker/current`) |
 | `README.md` | This file |
+
+## Licence
+
+This project is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later). See [LICENSE](LICENSE).

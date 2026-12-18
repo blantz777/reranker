@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Brian Lantz
+
 """Unit tests for rerank_server: the cross-encoder is replaced by a fake, so no model is loaded."""
 
 import contextlib
