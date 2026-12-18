@@ -3,7 +3,10 @@
     "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Login agent for the reranker. deploy.sh installs it in ~/Library/LaunchAgents and runs the
      current release (~/ai-env/reranker/current: rerank_server.py and the venv built from
-     requirements.lock), listening on loopback only (the router calls http://localhost:8090). -->
+     requirements.lock). It listens on the LAN since cluster-build#56 phase 7, so mini2's bible can
+     ask /embed; the router, on this machine, calls http://localhost:8090 and needs no key, any
+     other machine must send the key in --api-key-file (reranker#4). The first lock is a pf rule
+     on this Mac that lets only mini2 reach 8090 (reranker/README.md, "Who may call"). -->
 <plist version="1.0">
 <dict>
     <key>Label</key>
@@ -16,7 +19,9 @@
         <string>--model</string>
         <string>BAAI/bge-reranker-v2-m3</string>
         <string>--host</string>
-        <string>127.0.0.1</string>
+        <string>0.0.0.0</string>
+        <string>--api-key-file</string>
+        <string>/Users/brian/.config/ai-secrets/reranker.api-key</string>
         <string>--port</string>
         <string>8090</string>
         <string>--device</string>

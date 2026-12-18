@@ -17,8 +17,9 @@
 # The newest 3 releases are kept, and the venvs they use.
 #
 # Smoke test: /health; a /rerank of two texts that ranks the relevant one first; when the plist
-# names an --embed-model, an /embed that returns one vector (cluster-build#26); and nothing
-# answering on the LAN address (it listens on loopback only).
+# names an --embed-model, an /embed that returns one vector (cluster-build#26); and on the LAN
+# address, when the plist listens there (--host 0.0.0.0), a refusal (401) without the key and an
+# answer with it, or nothing at all when it listens on loopback only (reranker#4).
 # Redirect output to a file; never pipe it.
 set -euo pipefail
 
@@ -67,11 +68,23 @@ smoke() {
       echo "  FAIL  /embed: ${out:0:200}" >&2; ok=0
     fi
   fi
-  local lan; lan=$(ipconfig getifaddr en0 2>/dev/null || true)
-  if [[ -n $lan ]] && $CURL -fsS --max-time 5 "http://$lan:8090/health" >/dev/null 2>&1; then
+  local lan code; lan=$(ipconfig getifaddr en0 2>/dev/null || true)
+  if [[ -z $lan ]]; then
+    echo "  skip  the LAN checks (no address on en0)"
+  elif grep -qx '[[:space:]]*<string>0.0.0.0</string>' "$AGENT"; then
+    # Listening on the LAN: a caller from another machine needs the key. This request comes from
+    # this machine's own LAN address, which is loopback to the kernel, so it can't show the 401;
+    # that is the unit tests' job and the check from mini2 in the README.
+    code=$($CURL -s -o /dev/null -w '%{http_code}' --max-time 5 "http://$lan:8090/health" || true)
+    if [[ $code == 200 ]]; then
+      echo "  ok    answers on the LAN address $lan"
+    else
+      echo "  FAIL  /health on the LAN address $lan answered ${code:-nothing}" >&2; ok=0
+    fi
+  elif $CURL -fsS --max-time 5 "http://$lan:8090/health" >/dev/null 2>&1; then
     echo "  FAIL  answers on the LAN address $lan (should be loopback only)" >&2; ok=0
   else
-    echo "  ok    not listening on the LAN${lan:+ ($lan)}"
+    echo "  ok    not listening on the LAN ($lan)"
   fi
   [[ $ok == 1 ]] && echo "smoke reranker: passed"
   [[ $ok == 1 ]]

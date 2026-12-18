@@ -14,6 +14,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 
+THIS_MACHINE = ("127.0.0.1", 50000)
+ANOTHER_MACHINE = ("10.0.1.253", 50000)
+
+
 class FakeScores(list):
     def tolist(self):
         return list(self)
@@ -58,14 +62,15 @@ class FakeSentenceTransformer:
         return FakeVectors([len(t), len(t.split()), 1 if normalize_embeddings else 0] for t in texts)
 
 
-def load_server(*extra):
+def load_server(*extra, key_file=None):
     fake = types.ModuleType("sentence_transformers")
     fake.CrossEncoder = FakeCrossEncoder
     fake.SentenceTransformer = FakeSentenceTransformer
     saved = sys.modules.get("sentence_transformers")
     sys.modules["sentence_transformers"] = fake
     argv = sys.argv
-    sys.argv = ["rerank_server.py", "--model", "test-model", "--device", "cpu", *extra]
+    key = ["--api-key-file", str(key_file)] if key_file is not None else []
+    sys.argv = ["rerank_server.py", "--model", "test-model", "--device", "cpu", *key, *extra]
     try:
         sys.modules.pop("rerank_server", None)
         module = importlib.import_module("rerank_server")
@@ -90,13 +95,13 @@ def embed_server():
 def embed_client(embed_server):
     embed_server.embedder.fail = False
     embed_server.embedder.calls.clear()
-    return TestClient(embed_server.app)
+    return TestClient(embed_server.app, client=THIS_MACHINE)
 
 
 @pytest.fixture
 def client(server):
     server.model.fail = False
-    return TestClient(server.app)
+    return TestClient(server.app, client=THIS_MACHINE)
 
 
 def test_model_is_loaded_with_the_requested_name_and_device(server):
@@ -435,3 +440,76 @@ def test_the_log_separates_waiting_from_scoring(client, caplog):
     with caplog.at_level("INFO"):
         client.post("/rerank", json={"query": "q", "texts": ["a"]})
     assert any("Reranked 1 chunks in" in r.message and "waited" in r.message for r in caplog.records)
+
+
+# --- who may call (reranker#4) -------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def keyed(tmp_path_factory):
+    path = tmp_path_factory.mktemp("keys") / "reranker.api-key"
+    path.write_text("s3cret-key\n", encoding="utf-8")
+    return load_server("--embed-model", "test-embed", key_file=path)
+
+
+def from_elsewhere(module):
+    return TestClient(module.app, client=ANOTHER_MACHINE)
+
+
+def test_a_caller_on_this_machine_needs_no_key(keyed):
+    here = TestClient(keyed.app, client=THIS_MACHINE)
+    assert here.get("/health").status_code == 200
+    assert here.post("/rerank", json={"query": "q", "texts": ["a"]}).status_code == 200
+
+
+@pytest.mark.parametrize("address", ["::1", "127.0.0.2", "::ffff:127.0.0.1"])
+def test_every_loopback_form_counts_as_this_machine(keyed, address):
+    assert TestClient(keyed.app, client=(address, 1)).get("/health").status_code == 200
+
+
+def test_another_machine_without_a_key_gets_401(keyed):
+    response = from_elsewhere(keyed).post("/embed", json={"inputs": ["a"]})
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_another_machine_with_the_wrong_key_gets_401(keyed):
+    response = from_elsewhere(keyed).get("/health", headers={"Authorization": "Bearer nope"})
+    assert response.status_code == 401
+
+
+def test_a_key_without_the_word_bearer_gets_401(keyed):
+    response = from_elsewhere(keyed).get("/health", headers={"Authorization": "s3cret-key"})
+    assert response.status_code == 401
+
+
+def test_another_machine_with_the_key_is_answered(keyed):
+    other = from_elsewhere(keyed)
+    headers = {"Authorization": "Bearer s3cret-key"}
+    assert other.get("/health", headers=headers).status_code == 200
+    assert other.post("/embed", json={"inputs": ["a b"]}, headers=headers).json() == [[3, 2, 1]]
+
+
+def test_the_key_file_may_have_trailing_spaces_and_more_lines(tmp_path):
+    path = tmp_path / "key"
+    path.write_text("  abc  \nignored\n", encoding="utf-8")
+    assert load_server(key_file=path).API_KEY == "abc"
+
+
+def test_without_a_key_file_another_machine_is_always_refused(server):
+    assert server.API_KEY == ""
+    other = from_elsewhere(server)
+    assert other.get("/health").status_code == 401
+    assert other.get("/health", headers={"Authorization": "Bearer "}).status_code == 401
+
+
+def test_an_unreadable_key_file_refuses_other_machines_and_says_so(tmp_path, caplog):
+    with caplog.at_level("ERROR"):
+        module = load_server(key_file=tmp_path / "missing")
+    assert module.API_KEY == ""
+    assert any("Can't read the API key file" in r.message for r in caplog.records)
+    assert from_elsewhere(module).get("/health").status_code == 401
+
+
+def test_a_client_with_no_address_is_not_this_machine(server):
+    assert server.from_this_machine(None) is False
+    assert server.from_this_machine("not-an-address") is False

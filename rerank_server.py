@@ -25,6 +25,12 @@ Response (one vector per input, in input order):
 A query instruction (Qwen3's "Instruct: ...\nQuery: ") is the caller's to prepend. Without
 --embed-model, /embed answers 404.
 
+Who may call (reranker#4, cluster-build#56 phase 7): a request from this machine itself (loopback:
+the router) needs nothing. One from another machine needs `Authorization: Bearer <key>`, the
+key being the one line of --api-key-file (or RERANKER_API_KEY_FILE); without a key set, or with a
+wrong one, it gets 401, so a server listening on the LAN (--host 0.0.0.0) with no key refuses
+everyone but loopback. The firewall rule on the host is the first lock, this the second.
+
 Limits (environment variables, read at startup):
   RERANKER_MAX_TEXTS       texts per request (default 256); more is refused with 413.
   RERANKER_MAX_TEXT_CHARS  characters per text and for the query (default 8000). Longer input is
@@ -39,13 +45,16 @@ Freeing them costs ~nothing next to a request. /health reports the GPU memory he
 """
 
 import argparse
+import hmac
+import ipaddress
 import logging
 import os
 import threading
 import time
 from typing import Optional, Union
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sentence_transformers import CrossEncoder, SentenceTransformer
 
@@ -82,8 +91,12 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--model", default=DEFAULT_MODEL)
 parser.add_argument("--host", default="127.0.0.1",
                     help="Address to listen on. Default loopback: only the router, on the same host,"
-                         " calls it (cluster.reranker.url=http://localhost:8090). 0.0.0.0 for the LAN.")
+                         " calls it (cluster.reranker.url=http://localhost:8090). 0.0.0.0 for the LAN,"
+                         " where a caller needs the --api-key-file key.")
 parser.add_argument("--port", type=int, default=8090)
+parser.add_argument("--api-key-file", default=os.environ.get("RERANKER_API_KEY_FILE", ""),
+                    help="A file holding the key a caller from another machine must send as a"
+                         " bearer token. Loopback callers need none; none set refuses the rest.")
 parser.add_argument("--embed-model", default="",
                     help="An embedding model served on /embed (e.g. Qwen/Qwen3-Embedding-0.6B);"
                          " none by default.")
@@ -135,11 +148,53 @@ def gpu_memory():
     return {"driver_mb": round(torch.mps.driver_allocated_memory() / 2**20),
             "current_mb": round(torch.mps.current_allocated_memory() / 2**20)}
 
+
+
+def read_key(path: str) -> str:
+    """The key in the file (its first line, trimmed); empty when none is set or it can't be read."""
+    if not path:
+        return ""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.readline().strip()
+    except OSError as e:
+        log.error("Can't read the API key file %s: %s; callers from other machines are refused",
+                  path, e)
+        return ""
+
+
+API_KEY = read_key(args.api_key_file)
+
+
+def from_this_machine(host: Optional[str]) -> bool:
+    """True for a loopback address (also IPv4 mapped into IPv6); an unknown client is not."""
+    try:
+        address = ipaddress.ip_address(host or "")
+    except ValueError:
+        return False
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    return address.is_loopback
+
+
 # ---------------------------------------------------------------------------
 # API
 # ---------------------------------------------------------------------------
 
 app = FastAPI(title="Reranker", version="1.0")
+
+
+@app.middleware("http")
+async def require_key_off_this_machine(request: Request, call_next):
+    """A caller from another machine must send the key; one on this machine needs nothing."""
+    if from_this_machine(request.client.host if request.client else None):
+        return await call_next(request)
+    sent = request.headers.get("authorization", "")
+    expected = f"Bearer {API_KEY}"
+    if API_KEY and hmac.compare_digest(sent.encode(), expected.encode()):
+        return await call_next(request)
+    return JSONResponse({"detail": "a key is needed from another machine"}, status_code=401,
+                        headers={"WWW-Authenticate": "Bearer"})
 
 
 class RerankRequest(BaseModel):

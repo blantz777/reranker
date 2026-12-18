@@ -185,9 +185,31 @@ services. `deploy.sh` (commit first; redirect its output to a file, never pipe i
 The newest 3 releases and their venvs are kept. `deploy.sh --rollback` goes back one,
 `deploy.sh --list` shows them. The log is `~/ai-env/reranker/logs/reranker.log`.
 
-**Loopback only:** the agent runs with `--host 127.0.0.1`. Its one caller is the router on the same
-host, at `cluster.reranker.url=http://localhost:8090` (`cluster-build/config/cluster.properties`).
-`--host 0.0.0.0` would open it to the LAN again; there is no authentication.
+**Who may call (reranker#4, cluster-build#56 phase 7):** the agent listens on the LAN
+(`--host 0.0.0.0`) so `mini2`'s bible can ask `/embed`, behind two locks.
+
+- **The key.** A request from this machine itself (loopback: the router, at
+  `cluster.reranker.url=http://localhost:8090`) needs nothing. One from another machine needs
+  `Authorization: Bearer <key>`; the key is the first line of the file named by `--api-key-file`
+  (`~/.config/ai-secrets/reranker.api-key`, mode 600; `mini2` has its own copy under
+  `/srv/ai/secrets/bible/`, and bible reads it as `reranker.api-key`). A wrong or missing
+  key gets 401 `WWW-Authenticate: Bearer`; with no key file, or one that can't be read (logged),
+  every machine but this one is refused. `/health` is behind it too.
+- **The firewall rule.** A `pf` rule on defiant lets only `mini2`'s address reach port 8090 and
+  blocks every other machine (the steps are in `cluster-build/docs/Container_Hosts_Plan.md`,
+  phase 7; they take sudo and are the owner's).
+
+Check from `mini2` (200 with the key, 401 without) and from `mini1` (no connection at all):
+
+```bash
+ssh ai@10.0.1.253 'curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $(cat /srv/ai/secrets/bible/reranker.api-key)" http://10.0.0.247:8090/health'
+ssh ai@10.0.1.253 'curl -s -o /dev/null -w "%{http_code}\n" http://10.0.0.247:8090/health'
+ssh ai@10.0.1.252 'curl -s -m 5 -o /dev/null -w "%{http_code}\n" http://10.0.0.247:8090/health'
+```
+
+Generate the key with `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'` into the
+file (mode 600), never into git or a chat. Rotating it: write the new key to both machines'
+files, restart the reranker, then bible.
 
 **Dependencies:** `requirements.txt` says what the server needs; `requirements.lock` pins every
 package the service runs with (cluster-build#8). To update: a fresh venv, `pip install -r
@@ -215,7 +237,7 @@ tail -f ~/ai-env/reranker/logs/reranker.log      # log
 | `tests/` | Unit tests for `rerank_server.py` |
 | `test_rerank.py` | Functional test suite — run against a live server |
 | `restart.sh` | Restart the launchd agent and wait for `/health` |
-| `com.lantz.reranker.plist` | launchd service definition (defiant, `--device mps`, loopback, runs `~/ai-env/reranker/current`) |
+| `com.lantz.reranker.plist` | launchd service definition (defiant, `--device mps`, LAN with a key for other machines, runs `~/ai-env/reranker/current`) |
 | `README.md` | This file |
 
 ## Licence
