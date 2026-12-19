@@ -196,8 +196,9 @@ The newest 3 releases and their venvs are kept. `deploy.sh --rollback` goes back
   key gets 401 `WWW-Authenticate: Bearer`; with no key file, or one that can't be read (logged),
   every machine but this one is refused. `/health` is behind it too.
 - **The firewall rule.** A `pf` rule on defiant lets only `mini2`'s address reach port 8090 and
-  blocks every other machine (the steps are in `cluster-build/docs/Container_Hosts_Plan.md`,
-  phase 7; they take sudo and are the owner's).
+  blocks every other machine. The rules and the boot daemon (`com.lantz.pf`, loading
+  `/etc/pf.lantz.conf` at every start) are in `cluster-build/ops/pf/`; `sudo ops/pf/install.sh`
+  installs them and prints the 8090 rules. In place since 2026-12-18.
 
 Check from `mini2` (200 with the key, 401 without) and from `mini1` (no connection at all):
 
