@@ -12,7 +12,7 @@
 # Layout (~/ai-env/reranker):
 #   releases/<time>-<commit>/   rerank_server.py, requirements.lock, venv -> ../../venvs/<lock hash>
 #   venvs/<lock hash>/          built from requirements.lock with pip; rebuilt only when it changes
-#   current -> releases/...     what the login agent runs (com.lantz.reranker.plist)
+#   current -> releases/...     what the login agent runs (net.blantz.reranker.plist)
 #   logs/reranker.log
 # The newest 3 releases are kept, and the venvs they use.
 #
@@ -25,7 +25,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")" && pwd)"
 HOME_DIR=${RERANKER_HOME:-$HOME/ai-env/reranker}
-LABEL=com.lantz.reranker
+LABEL=net.blantz.reranker
 AGENT=$HOME/Library/LaunchAgents/$LABEL.plist
 PYTHON=${RERANKER_PYTHON:-/opt/homebrew/bin/python3.12}
 CURL=/usr/bin/curl

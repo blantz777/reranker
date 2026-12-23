@@ -10,7 +10,7 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.lantz.reranker</string>
+    <string>net.blantz.reranker</string>
 
     <key>ProgramArguments</key>
     <array>

@@ -175,7 +175,7 @@ services. `deploy.sh` (commit first; redirect its output to a file, never pipe i
    `~/ai-env/reranker/releases/<time>-<commit>/`;
 2. links it to a venv built from `requirements.lock` (`~/ai-env/reranker/venvs/<lock hash>`, built
    only when the lock changes);
-3. points `~/ai-env/reranker/current` at it, installs `com.lantz.reranker.plist` in
+3. points `~/ai-env/reranker/current` at it, installs `net.blantz.reranker.plist` in
    `~/Library/LaunchAgents` when it changed, and restarts the agent (`restart.sh`);
 4. smoke-tests it: `/health`; a `/rerank` of two texts that must rank the relevant one first; an
    `/embed` returning a vector, when the plist names `--embed-model`; and nothing answering on the
@@ -196,8 +196,8 @@ The newest 3 releases and their venvs are kept. `deploy.sh --rollback` goes back
   key gets 401 `WWW-Authenticate: Bearer`; with no key file, or one that can't be read (logged),
   every machine but this one is refused. `/health` is behind it too.
 - **The firewall rule.** A `pf` rule on defiant lets only `mini2`'s address reach port 8090 and
-  blocks every other machine. The rules and the boot daemon (`com.lantz.pf`, loading
-  `/etc/pf.lantz.conf` at every start) are in `cluster-build/ops/pf/`; `sudo ops/pf/install.sh`
+  blocks every other machine. The rules and the boot daemon (`net.blantz.pf`, loading
+  `/etc/pf.blantz.conf` at every start) are in `cluster-build/ops/pf/`; `sudo ops/pf/install.sh`
   installs them and prints the 8090 rules. In place since 2026-12-18.
 
 Check from `mini2` (200 with the key, 401 without) and from `mini1` (no connection at all):
@@ -238,7 +238,7 @@ tail -f ~/ai-env/reranker/logs/reranker.log      # log
 | `tests/` | Unit tests for `rerank_server.py` |
 | `test_rerank.py` | Functional test suite — run against a live server |
 | `restart.sh` | Restart the launchd agent and wait for `/health` |
-| `com.lantz.reranker.plist` | launchd service definition (defiant, `--device mps`, LAN with a key for other machines, runs `~/ai-env/reranker/current`) |
+| `net.blantz.reranker.plist` | launchd service definition (defiant, `--device mps`, LAN with a key for other machines, runs `~/ai-env/reranker/current`) |
 | `README.md` | This file |
 
 ## Licence
