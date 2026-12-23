@@ -29,7 +29,7 @@ body:
     attributes:
       label: Ref
       description: "What it works on: `branch:path` (a file for fix_issue and document_file; a file or folder for add_unit_tests and generate_with_plan)."
-      placeholder: master:src/main/java/com/lantz/Example.java
+      placeholder: master:src/main/java/net/blantz/Example.java
     validations:
       required: true
   - type: textarea
