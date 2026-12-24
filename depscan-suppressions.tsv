@@ -1,0 +1,4 @@
+# Advisories the nightly dependency scan (cluster-build/ops/depscan) reports for
+# requirements.lock that do not apply here. One line each, separated by tabs:
+# package, advisory id, why and when. Take a line out once the lock has the fixed version.
+transformers	GHSA-p9cj-vqc4-6qf6	Only the "transformers serve" command is affected (its /load_model and /v1/audio/transcriptions handlers). The reranker runs rerank_server.py and never starts that command; it uses transformers only through sentence-transformers. Fixed in 5.25.0. 2026-12-24, reranker#7.
